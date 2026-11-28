@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// Packs dist/ into releases/dienstoverview-<version>.zip for upload under
+// ChurchTools → Administration → Erweiterungen → Erweiterung hochladen.
+// The version comes from ../version.go (same as the Go CLI).
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const versionFile = path.join(root, '..', 'version.go');
+const version = /Version\s*=\s*"([^"]+)"/.exec(readFileSync(versionFile, 'utf8'))?.[1];
+if (!version || !/^[0-9.]+$/.test(version)) {
+    console.error(`Version in ${versionFile} nicht gefunden oder ungültig.`);
+    process.exit(1);
+}
+
+const dist = path.join(root, 'dist');
+if (!existsSync(path.join(dist, 'index.html'))) {
+    console.error('dist/index.html fehlt – zuerst "npm run build" ausführen.');
+    process.exit(1);
+}
+
+const releases = path.join(root, 'releases');
+mkdirSync(releases, { recursive: true });
+const archive = path.join(releases, `dienstoverview-${version}.zip`);
+rmSync(archive, { force: true });
+
+// ChurchTools expects dist/ as the only root folder of the archive
+// (dist/index.html, dist/assets/…), as the official boilerplate does on Unix.
+// Arguments are passed as an array (no shell), so paths with spaces work.
+// Windows: bsdtar from System32 writes ZIP entries with "/" separators;
+// PowerShell 5.1 Compress-Archive would write "assets\x.js", which breaks
+// on the Linux servers ChurchTools runs on.
+const isWindows = os.platform() === 'win32';
+const tar = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe');
+if (isWindows) {
+    execFileSync(tar, ['-a', '-c', '-f', archive, '--exclude', '*.map', '-C', root, 'dist'], { stdio: 'inherit' });
+} else {
+    execFileSync('zip', ['-r', '-q', archive, 'dist/', '-x', '*.map', '*.DS_Store'], { cwd: root, stdio: 'inherit' });
+}
+
+// Verify the layout of the finished archive.
+const listing = isWindows
+    ? execFileSync(tar, ['-t', '-f', archive], { encoding: 'utf8' })
+    : execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' });
+const names = listing.split(/\r?\n/).filter(Boolean);
+if (!names.includes('dist/index.html') || names.some((name) => !name.startsWith('dist/') || name.includes('\\'))) {
+    rmSync(archive, { force: true });
+    console.error(`Archiv hat nicht das ChurchTools-Format (dist/ als einziger Wurzelordner):\n${names.join('\n')}`);
+    process.exit(1);
+}
+
+const size = (statSync(archive).size / 1024).toFixed(1);
+console.log(`Paket erstellt: ${path.relative(root, archive)} (${size} KiB)`);
+console.log('Hochladen unter: ChurchTools → Administration → Erweiterungen → Erweiterung hochladen');

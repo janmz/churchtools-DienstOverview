@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Pre-commit checks (enable once: git config core.hooksPath .githooks).
+# Blocks secrets, exports and reports, then runs the full local CI
+# (Go, extension, EN/DE doc pairs, version consistency).
+set -euo pipefail
+
+# Never commit real config, person data (exports) or reports.
+if git diff --cached --name-only | grep -Eiq '(^|/)(config\.json|\.env|securityreport\.md|codereview\.md)$|\.(csv|xlsx|ics)$'; then
+  echo "pre-commit: Datei mit Zugangsdaten, Personendaten oder Prüfbericht gestaged – bitte entfernen." >&2
+  exit 1
+fi
+
+bash scripts/ci.sh

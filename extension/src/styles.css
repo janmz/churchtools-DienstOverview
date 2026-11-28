@@ -1,0 +1,97 @@
+/* DienstOverview – all rules are scoped below .dov so the ChurchTools
+   interface around the extension is not affected. */
+.dov {
+    --dov-open: #b91c1c;
+    --dov-open-bg: #fee2e2;
+    --dov-req: #92400e;
+    --dov-req-bg: #fef3c7;
+    --dov-ok: #166534;
+    --dov-ok-bg: #f3f4f6;
+    --dov-line: #d1d5db;
+    --dov-muted: #6b7280;
+    --dov-accent: #2563eb;
+    font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: #111827;
+    padding: 16px;
+    max-width: 1400px;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+.dov *, .dov *::before, .dov *::after { box-sizing: border-box; }
+.dov-title { font-size: 1.35rem; margin: 0 0 12px; }
+.dov-version { color: var(--dov-muted); font-size: .75rem; font-weight: normal; }
+
+.dov-toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; margin-bottom: 8px; }
+.dov-field { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; color: var(--dov-muted); min-width: 0; }
+.dov-field select { font-size: 1rem; padding: 4px 8px; min-width: 12rem; max-width: 100%; color: #111827; }
+.dov-nav, .dov-views { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.dov button { font: inherit; cursor: pointer; border: 1px solid var(--dov-line); background: #fff; border-radius: 6px; padding: 4px 10px; min-height: 32px; }
+.dov button:hover { border-color: var(--dov-accent); }
+.dov button:focus-visible, .dov select:focus-visible, .dov input:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: 2px; }
+.dov-views button[aria-pressed="true"] { background: var(--dov-accent); border-color: var(--dov-accent); color: #fff; }
+.dov-month { margin-left: 8px; font-size: 1.05rem; min-width: 0; overflow-wrap: anywhere; }
+.dov-check { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+
+.dov-campuses { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.dov-chip { border-radius: 999px !important; color: var(--dov-muted); text-decoration: line-through; min-width: 0; overflow-wrap: anywhere; }
+.dov-chip-on { color: #111827; text-decoration: none; background: #e0e7ff !important; border-color: #a5b4fc !important; }
+
+.dov-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.dov-pill { border-radius: 999px; padding: 1px 10px; background: #e5e7eb; font-weight: 600; font-size: .85rem; white-space: nowrap; }
+.dov-pill.dov-open { background: var(--dov-open-bg); color: var(--dov-open); }
+.dov-pill.dov-requested { background: var(--dov-req-bg); color: var(--dov-req); }
+.dov-pill.dov-confirmed { background: #dcfce7; color: var(--dov-ok); }
+
+/* Month grid */
+.dov-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--dov-line); border-left: 1px solid var(--dov-line); }
+.dov-wd { font-weight: 600; text-align: center; padding: 4px; background: #f9fafb; border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); }
+.dov .dov-cell { all: unset; box-sizing: border-box; display: block; position: relative; min-height: 96px; min-width: 0; padding: 4px; cursor: pointer;
+    border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); background: #fff; overflow: hidden; }
+.dov .dov-cell:hover { background: #f8fafc; }
+.dov .dov-cell:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: -2px; }
+.dov .dov-outside { background: #f9fafb; color: var(--dov-muted); }
+.dov .dov-cell-open { box-shadow: inset 0 0 0 2px var(--dov-open); }
+.dov .dov-selected { background: #eff6ff; }
+.dov-today .dov-daynum { background: var(--dov-accent); color: #fff; border-radius: 999px; padding: 0 6px; }
+.dov-daynum { font-weight: 600; }
+.dov-daycount { position: absolute; top: 4px; right: 4px; background: var(--dov-open); color: #fff; border-radius: 999px; font-size: .75rem; font-weight: 700; padding: 0 6px; }
+.dov-minis { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dov-mini { font-size: .78rem; line-height: 1.25; border-left: 3px solid var(--dov-ok); padding-left: 4px; min-width: 0; overflow-wrap: anywhere; }
+.dov-mini-open { border-left-color: var(--dov-open); background: var(--dov-open-bg); }
+.dov-mini-count { color: var(--dov-open); white-space: nowrap; }
+.dov-hint { color: var(--dov-muted); margin: 8px 0; }
+.dov-detail { margin-top: 12px; }
+
+/* Events (list view and day detail) */
+.dov-day { margin-bottom: 14px; }
+.dov-day h3 { font-size: 1rem; margin: 0 0 6px; padding-bottom: 2px; border-bottom: 2px solid var(--dov-line); }
+.dov-event { border: 1px solid var(--dov-line); border-left: 6px solid var(--dov-ok); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere; }
+.dov-has-open { border-left-color: var(--dov-open); background: #fff7f7; }
+.dov-event-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.dov-time { font-weight: 700; }
+.dov-event-name { color: inherit; font-weight: 600; min-width: 0; }
+.dov-campus { background: #e5e7eb; border-radius: 4px; padding: 0 6px; font-size: .8rem; white-space: nowrap; }
+.dov-svc { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 4px 8px; margin-top: 6px; }
+.dov-svc-name { color: var(--dov-muted); min-width: 0; overflow-wrap: anywhere; }
+.dov-slots { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.dov-slot { border-radius: 4px; padding: 0 6px; min-width: 0; overflow-wrap: anywhere; }
+.dov-slot.dov-open { background: var(--dov-open); color: #fff; font-weight: 700; }
+.dov-slot.dov-requested { background: var(--dov-req-bg); color: var(--dov-req); border: 1px dashed var(--dov-req); }
+.dov-slot.dov-confirmed { background: var(--dov-ok-bg); }
+
+.dov-empty { color: var(--dov-muted); font-style: italic; }
+.dov-error { border: 1px solid var(--dov-open); background: var(--dov-open-bg); color: var(--dov-open); border-radius: 6px; padding: 10px; }
+.dov-error button { margin-top: 8px; display: block; }
+.dov-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--dov-muted); margin-top: 16px; font-size: .85rem; }
+
+/* Narrow screens (phones, about 375 px): the month grid only shows the day
+   number and the open count; the detail list below shows the services. */
+@media (max-width: 640px) {
+    .dov { padding: 8px; }
+    .dov .dov-cell { min-height: 48px; padding: 2px; }
+    .dov-minis { display: none; }
+    .dov-wd { padding: 2px 0; font-size: .8rem; }
+    .dov-svc { grid-template-columns: minmax(0, 1fr); }
+    .dov-field select { min-width: 0; width: 100%; }
+    .dov-field { flex: 1 1 100%; }
+}

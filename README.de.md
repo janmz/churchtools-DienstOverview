@@ -1,0 +1,134 @@
+# DienstOverview
+
+[English](README.md)
+
+Übersicht aller Dienste einer **Dienstkategorie** (z. B. „Technik“) über **alle
+Standorte/Predigtorte** einer ChurchTools-Multisite-Instanz – mit deutlich
+markierten **offenen Positionen**.
+
+| Darstellung | Bedeutung |
+| --- | --- |
+| <span style="background:#b91c1c;color:#fff;padding:0 4px">OFFEN</span> (rot) | Platz angefordert, aber niemand eingetragen |
+| Name gelb, gestrichelt | Person angefragt, hat noch nicht zugesagt |
+| Name grau | Person hat zugesagt |
+
+Das Projekt besteht aus zwei Teilen, die dieselben Regeln verwenden:
+
+1. **ChurchTools-Erweiterung** (`extension/`): Monats- und Listenansicht direkt in
+   ChurchTools. Sie läuft mit der Anmeldung und den Rechten der angemeldeten
+   Person – kein eigener Server, keine Zugangsdaten.
+2. **Kommandozeile** `dienstoverview` (Go): Exporte als Text, CSV, HTML oder
+   iCal, z. B. für Aushänge, Rundmails oder geplante Aufgaben.
+
+Gemeinsamer Code liegt in der Bibliothek
+[`../utilities`](../utilities) (`github.com/janmz/churchtools-utilities`, Go und
+TypeScript), die auch von `churchtools-invite` und `churchtools-dup` genutzt wird.
+
+## Dienstkategorien und Standorte
+
+- Eine **Dienstkategorie** fasst alle **gleichnamigen Dienstgruppen** zusammen
+  (Groß-/Kleinschreibung, Umlaute und Satzzeichen werden ignoriert). Gibt es an
+  jedem Standort eine Dienstgruppe „Technik“, erscheinen alle zusammen.
+- Der **Standort** eines Termins ergibt sich aus dem Kalender des Termins
+  (`campusId`). Wer den Kalender nicht lesen darf, bekommt den Standortnamen aus
+  den Termindaten; Termine ohne Standort erscheinen als „Ohne Standort“.
+- Abgesagte Termine, abgelehnte und ersetzte Anfragen werden nicht gezählt.
+- Dienste mit „Personennamen verbergen“ werden ohne Namen angezeigt.
+
+## Erweiterung installieren
+
+Voraussetzung: ChurchTools mit Erweiterungen (Administration → Erweiterungen),
+Node.js 22.12 oder neuer zum Bauen.
+
+```bash
+# Bibliothek und Erweiterung installieren (einmalig)
+cd ../utilities/ts && npm ci
+cd ../../DienstOverview/extension && npm ci
+cp .env.example .env          # VITE_KEY=dienstoverview prüfen
+npm run deploy                # prüft, baut und erzeugt releases/dienstoverview-<version>.zip
+```
+
+Die ZIP-Datei unter **Administration → Erweiterungen → Erweiterung hochladen**
+installieren (Schlüssel `dienstoverview`). Danach ist die Ansicht unter
+`https://<instanz>/ccm/dienstoverview/` erreichbar; Rechte zum Sehen der
+Erweiterung werden in ChurchTools vergeben.
+
+Bedienung: Dienstkategorie wählen, mit ‹ › zwischen Monaten wechseln, Standorte
+über die Schaltflächen ein- und ausblenden, „nur offene“ zeigt nur Termine mit
+offenen Positionen. Ein Klick auf einen Tag zeigt alle Dienste dieses Tages; der
+Terminname führt in die Dienstplanung von ChurchTools. Auf schmalen Bildschirmen
+(Smartphone) ist die Listenansicht voreingestellt. Die Auswahl wird im Browser
+gespeichert (nur Einstellungen, keine Personendaten).
+
+### Entwicklung
+
+```bash
+npm run dev                   # mit .env: VITE_BASE_URL, VITE_USERNAME, VITE_PASSWORD
+VITE_MOCK=1 npm run dev       # mit Beispieldaten, ohne ChurchTools
+```
+
+Für `npm run dev` gegen eine echte Instanz muss `http://localhost:5173` in
+ChurchTools unter Systemeinstellungen → Integrationen → API → CORS eingetragen
+sein. Bitte ein Testkonto verwenden, keine Admin-Zugangsdaten.
+
+## Kommandozeile
+
+```bash
+go build -o dienstoverview .        # benötigt ../utilities
+dienstoverview setup init           # Instanz, Login-Token/Passwort, Zeitzone, Standardkategorie
+dienstoverview setup test           # Anmeldung und Lesezugriff prüfen
+dienstoverview list categories      # Dienstkategorien mit Standorten
+dienstoverview list campuses
+dienstoverview export -k Technik                        # Text auf die Konsole, 3 Monate ab heute
+dienstoverview export -k Technik --months 2 -o technik.html
+dienstoverview export -k Technik --only-open --no-names -o offen.html   # z. B. für einen Aushang
+dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o musik.ics
+```
+
+| Option | Bedeutung |
+| --- | --- |
+| `-k, --category` | Dienstkategorie (Name, Teil des Namens oder ID einer ihrer Dienstgruppen); Standard aus `category` der Konfiguration |
+| `--from`, `--to` | Zeitraum (`JJJJ-MM-TT` oder `TT.MM.JJJJ`); Standard: heute bis heute + `--months` |
+| `--months` | Länge des Zeitraums ohne `--to` (1–12, Standard 3) |
+| `--campus` | nur diese Standorte (mehrfach; `0` = ohne Standort) |
+| `--only-open` | nur Termine mit offenen Positionen |
+| `--no-names` | keine Personennamen (für öffentliche Aushänge) |
+| `--format` | `text`, `csv`, `html`, `ics`; sonst aus der Dateiendung von `-o` |
+| `-o, --output` | Ausgabedatei (`-` = Konsole); vorhandene Dateien nur mit `--force` |
+| `--event-url` | Link-Vorlage zum Termin (`{base}`, `{id}`; leer = keine Links) |
+
+Konfiguration (`config.json`, Vorlage `config.example.json`): `base_url`,
+optional `main_url` (Zentralinstanz bei Nebeninstanzen), `login_token` **oder**
+`username`/`password`, `timezone` (Standard `Europe/Berlin`), `category`.
+Zugangsdaten werden beim ersten Laden maschinengebunden verschlüsselt
+(`janmz/sconfig`), die Datei ist nur für den eigenen Benutzer lesbar.
+Umgebungsvariablen `CT_BASE_URL`, `CT_MAIN_URL`, `CT_LOGIN_TOKEN`,
+`CT_USERNAME`, `CT_PASSWORD`, `CT_TIMEZONE` überschreiben die Datei (werden nie
+gespeichert).
+
+DienstOverview **liest nur**. Anders als die anderen Tools tritt es keinen
+Gruppen bei, um Rechte zu bekommen – es zeigt genau, was der konfigurierte
+Benutzer sehen darf. Benötigt werden Leserechte für die Dienstplanung
+(Dienstgruppen, Dienste, Termine) und idealerweise für die Kalender.
+
+## Datenschutz
+
+Exporte und die Ansicht enthalten Namen von Mitarbeitenden. Exportdateien werden
+nur für den eigenen Benutzer lesbar angelegt; `*.csv`, `*.ics` und `*.html` im
+Projektordner sind von Git ausgeschlossen. Für öffentliche Aushänge `--no-names`
+verwenden.
+
+## Hinweise
+
+- Der Link zum Termin (`?q=churchservice&id=<eventId>`) folgt dem bekannten
+  Muster der ChurchTools-Dienstplanung, ist aber nicht offiziell dokumentiert;
+  bei Bedarf mit `--event-url` anpassen.
+- Termine werden mit je einem Tag Puffer geladen und nach lokalem Datum
+  gefiltert, weil ChurchTools Datumsgrenzen in der Zeitzone des Servers
+  auswertet.
+
+## Lizenz
+
+MIT mit Namensnennung, Donationware – siehe [LICENSE](LICENSE). Wenn dir das
+Projekt hilft, freut sich die CFI Kinderhilfe über eine Spende:
+<https://cfi-kinderhilfe.de/?q=VAYADIENST>

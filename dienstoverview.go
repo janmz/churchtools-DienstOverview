@@ -1,0 +1,40 @@
+package main
+
+/*
+ * DienstOverview: Übersicht der Dienste einer Dienstkategorie über alle
+ * Predigtorte (Standorte) einer Multisite-Instanz von ChurchTools, mit
+ * deutlicher Markierung offener Positionen.
+ *
+ * Das Projekt besteht aus zwei Teilen:
+ *   - extension/: ChurchTools-Erweiterung (läuft in ChurchTools, Kalenderansicht)
+ *   - dieses Go-Programm: Kommandozeile für Exporte (HTML, CSV, iCal, Text),
+ *     z. B. für Aushänge, E-Mails oder geplante Aufgaben.
+ * Gemeinsamer Code liegt in ../utilities (github.com/janmz/churchtools-utilities).
+ *
+ * Version: 0.1.0.3 (in version.go zu ändern)
+ *
+ * Author: Jan Neuhaus, VAYA Consulting, https://vaya-consulting.de/development
+ *
+ * ChangeLog:
+ *  28.11.26	0.1.0	Beispiele und Testdaten nur mit neutralen Platzhaltern
+ *  28.11.26	0.1.0	Fix: base_url wird auch ohne Zugangsdaten normalisiert
+ *  28.11.26	0.1.0	Erste Version: Extension mit Monats-/Listenansicht, CLI mit Export
+ *
+ * (c)2026 Jan Neuhaus, VAYA Consulting
+ */
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/janmz/churchtools-utilities/textnorm"
+	"github.com/janmz/dienstoverview/cmd"
+)
+
+func main() {
+	if err := cmd.Execute(fmt.Sprintf("%s (%s)", Version, BuildTime)); err != nil {
+		// Errors may quote server text: no control sequences.
+		fmt.Fprintf(os.Stderr, "\n%s\n", textnorm.Printable(err.Error()))
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,129 @@
+# DienstOverview
+
+[Deutsch](README.de.md)
+
+Overview of all services of one **service category** (e.g. "Technik") across
+**all campuses** of a ChurchTools multisite instance, with **open positions**
+clearly marked.
+
+| Display | Meaning |
+| --- | --- |
+| **OFFEN** (red) | slot requested, nobody entered |
+| name yellow, dashed | person asked, not confirmed yet |
+| name grey | person confirmed |
+
+The project has two parts that apply the same rules:
+
+1. **ChurchTools extension** (`extension/`): month and list view inside
+   ChurchTools. It runs with the session and permissions of the logged-in
+   user – no server of its own, no credentials.
+2. **Command line** `dienstoverview` (Go): exports as text, CSV, HTML or
+   iCalendar, e.g. for notices, newsletters or scheduled tasks.
+
+Shared code lives in the library [`../utilities`](../utilities)
+(`github.com/janmz/churchtools-utilities`, Go and TypeScript), which is also used
+by `churchtools-invite` and `churchtools-dup`.
+
+## Categories and campuses
+
+- A **service category** combines all **service groups with the same name**
+  (case, umlauts and punctuation ignored). If every campus has a service group
+  "Technik", they appear together.
+- The **campus** of an event comes from the event's calendar (`campusId`).
+  Users without access to that calendar get the campus name from the event
+  data; events without campus are shown as "Ohne Standort".
+- Cancelled events and declined or superseded requests are not counted.
+- Services with "hide person names" are shown without names.
+
+## Installing the extension
+
+Requires ChurchTools with extensions (Administration → Erweiterungen) and
+Node.js 22.12 or newer to build.
+
+```bash
+cd ../utilities/ts && npm ci
+cd ../../DienstOverview/extension && npm ci
+cp .env.example .env          # check VITE_KEY=dienstoverview
+npm run deploy                # checks, builds, writes releases/dienstoverview-<version>.zip
+```
+
+Upload the ZIP under **Administration → Erweiterungen → Erweiterung hochladen**
+(key `dienstoverview`). The view is then available at
+`https://<instance>/ccm/dienstoverview/`; who may see it is configured in
+ChurchTools.
+
+Usage: choose the category, switch months with ‹ ›, toggle campuses with the
+chips, "nur offene" shows only events with open positions. Clicking a day shows
+all its services; the event name opens ChurchTools service planning. Narrow
+screens (phones) start in list view. The selection is stored in the browser
+(settings only, no personal data).
+
+### Development
+
+```bash
+npm run dev                   # .env: VITE_BASE_URL, VITE_USERNAME, VITE_PASSWORD
+VITE_MOCK=1 npm run dev       # sample data, no ChurchTools needed
+```
+
+For `npm run dev` against a real instance, add `http://localhost:5173` under
+System settings → Integrations → API → CORS. Use a test account, not admin
+credentials.
+
+## Command line
+
+```bash
+go build -o dienstoverview .        # needs ../utilities
+dienstoverview setup init           # instance, login token/password, time zone, default category
+dienstoverview setup test
+dienstoverview list categories
+dienstoverview list campuses
+dienstoverview export -k Technik
+dienstoverview export -k Technik --months 2 -o technik.html
+dienstoverview export -k Technik --only-open --no-names -o offen.html
+dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o musik.ics
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-k, --category` | category (name, part of it, or ID of one of its groups); default `category` from the config |
+| `--from`, `--to` | range (`YYYY-MM-DD` or `DD.MM.YYYY`); default today to today + `--months` |
+| `--months` | range length without `--to` (1–12, default 3) |
+| `--campus` | only these campuses (repeatable; `0` = without campus) |
+| `--only-open` | only events with open positions |
+| `--no-names` | no person names (for public notices) |
+| `--format` | `text`, `csv`, `html`, `ics`; otherwise from the `-o` extension |
+| `-o, --output` | output file (`-` = console); existing files only with `--force` |
+| `--event-url` | link template (`{base}`, `{id}`; empty = no links) |
+
+Config (`config.json`, template `config.example.json`): `base_url`, optional
+`main_url` (central instance for sub-instances), `login_token` **or**
+`username`/`password`, `timezone` (default `Europe/Berlin`), `category`.
+Credentials are encrypted machine-bound on first load (`janmz/sconfig`); the
+file is restricted to the current user. `CT_BASE_URL`, `CT_MAIN_URL`,
+`CT_LOGIN_TOKEN`, `CT_USERNAME`, `CT_PASSWORD`, `CT_TIMEZONE` override the file
+and are never saved.
+
+DienstOverview **only reads**. Unlike the other tools it never joins groups to
+obtain permissions; it shows exactly what the configured user may see. It needs
+read access to service planning (service groups, services, events) and ideally
+to calendars.
+
+## Privacy
+
+Exports and the view contain names of volunteers. Export files are created
+readable for the current user only; `*.csv`, `*.ics` and `*.html` in the project
+folder are ignored by Git. Use `--no-names` for public notices.
+
+## Notes
+
+- The event link (`?q=churchservice&id=<eventId>`) follows the known pattern of
+  ChurchTools service planning but is not officially documented; adjust it with
+  `--event-url` if needed.
+- Events are loaded with one extra day on both sides and filtered by local
+  date, because ChurchTools evaluates date limits in the server's time zone.
+
+## License
+
+MIT with attribution, donationware – see [LICENSE](LICENSE). If the project
+helps you, please consider a donation to CFI Kinderhilfe:
+<https://cfi-kinderhilfe.de/?q=VAYADIENST>

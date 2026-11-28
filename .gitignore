@@ -1,0 +1,36 @@
+# Secrets and local config
+config.json
+.env
+extension/.env
+*.local.json
+# Temporary files of atomic writes (may contain person data)
+.*.tmp-*
+
+# Exports may contain person names
+*.csv
+*.xlsx
+*.ics
+/*.html
+!extension/index.html
+
+# Build output
+/dienstoverview
+*.exe
+rsrc_windows_*.syso
+extension/node_modules/
+extension/dist/
+extension/releases/
+
+# IDE / AI instructions, review and audit reports
+.cursor/
+.cursorrules
+AGENTS.md
+CLAUDE.md
+.claude/
+securityreport.md
+codereview.md
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db

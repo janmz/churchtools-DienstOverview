@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# Read-only by default; no job needs write access.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Minimum Go version from go.mod (staticcheck needs >= 1.26).
+          - go: "1.25"
+            skip_staticcheck: "1"
+          # Current Go release including staticcheck.
+          - go: "1.27"
+            skip_staticcheck: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: DienstOverview
+
+      # Shared library next to the project (go.mod: replace => ../utilities,
+      # extension: file:../../utilities/ts). Public repository, no token needed.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: janmz/churchtools-utilities
+          path: utilities
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+          cache-dependency-path: DienstOverview/go.sum
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install Node dependencies
+        run: |
+          npm ci --prefix utilities/ts
+          npm ci --prefix DienstOverview/extension
+
+      - name: Run checks
+        env:
+          SKIP_STATICCHECK: ${{ matrix.skip_staticcheck }}
+        run: bash DienstOverview/scripts/ci.sh

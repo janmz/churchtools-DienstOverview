@@ -1,0 +1,9 @@
+# Sources always use LF, also in Windows working copies, so gofmt -l and
+# the hooks report only real differences.
+*.go text eol=lf
+*.sh text eol=lf
+*.ts text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+.githooks/* text eol=lf

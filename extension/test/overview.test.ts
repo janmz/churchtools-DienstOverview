@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { buildCategories, type CtEvent, type EventService } from '@janmz/churchtools-utilities';
+import { buildOverview, categoryCampuses, eventUrl, totals, type MasterData } from '../src/overview';
+import { renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
+import { readProjectVersion } from '../vite.config';
+
+const master: MasterData = {
+    services: [
+        { id: 10, name: 'Ton', serviceGroupId: 100, sortKey: 2 },
+        { id: 11, name: 'Licht', serviceGroupId: 100, sortKey: 1 },
+        { id: 12, name: 'Ton', serviceGroupId: 200, sortKey: 1, hidePersonName: true },
+        { id: 13, name: 'Lobpreis', serviceGroupId: 300, sortKey: 1 },
+    ],
+    calendars: [
+        { id: 5, name: 'GD Standort A', campusId: 1, sortKey: 0 },
+        { id: 6, name: 'GD Standort Ü', campusId: 2, sortKey: 0 },
+    ],
+    campuses: [
+        { id: 1, name: 'Standort A', shorty: 'A', sortKey: 1 },
+        { id: 2, name: 'Standort Ü', sortKey: 2 },
+    ],
+};
+
+const categories = buildCategories([
+    { id: 100, name: 'Technik', campusId: 1, sortKey: 1 },
+    { id: 200, name: 'Technik', campusId: 2, sortKey: 1 },
+    { id: 300, name: 'Musik', campusId: null, sortKey: 2 },
+]);
+const technik = categories[0]!;
+
+const slot = (serviceId: number, over: Partial<EventService> = {}): EventService => ({
+    id: 0, serviceId, name: null, person: null, isValid: true, isAccepted: false, ...over,
+});
+const ev = (id: number, calendarId: number, start: string, services: EventService[], over: Partial<CtEvent> = {}): CtEvent => ({
+    id, name: `GD ${id}`, startDate: start, endDate: start, isCanceled: false,
+    calendar: { title: 'cal', domainIdentifier: String(calendarId) }, eventServices: services, ...over,
+});
+
+const events: CtEvent[] = [
+    ev(1, 6, '2026-12-06T09:30:00Z', [slot(12, { person: { title: 'Bea', domainIdentifier: '8' }, isAccepted: true }), slot(12)]),
+    ev(2, 5, '2026-12-06T09:30:00Z', [
+        slot(10, { person: { title: 'Anna <b>', domainIdentifier: '7' } }),
+        slot(11, { name: 'Gast', isAccepted: true }),
+        slot(10, { isValid: false, person: { title: 'Alt', domainIdentifier: '9' }, isAccepted: true }),
+        slot(13),
+    ]),
+    ev(3, 5, '2026-12-07T09:30:00Z', [slot(13)]),
+    ev(4, 5, '2026-12-08T09:30:00Z', [slot(10)], { isCanceled: true }),
+];
+
+describe('buildOverview', () => {
+    it('merges campuses, drops other categories, cancelled and invalid records', () => {
+        const result = buildOverview(events, master, technik);
+        expect(result.map((e) => e.eventId)).toEqual([2, 1]); // same start: Standort A before Standort Ü
+        const [campusA, campusU] = result;
+        expect(campusA!.services.map((s) => s.name)).toEqual(['Licht', 'Ton']);
+        expect(campusA!.counts).toEqual({ open: 0, requested: 1, confirmed: 1 });
+        expect(campusA!.campus).toEqual({ id: 1, name: 'Standort A', short: 'A' });
+        expect(campusU!.services[0]!.slots).toEqual([{ state: 'confirmed', name: '' }, { state: 'open', name: '' }]);
+        expect(totals(result)).toEqual({ open: 1, requested: 1, confirmed: 2 });
+    });
+
+    it('filters by campus and open positions', () => {
+        expect(buildOverview(events, master, technik, { campusIds: [1] }).map((e) => e.eventId)).toEqual([2]);
+        expect(buildOverview(events, master, technik, { onlyOpen: true }).map((e) => e.eventId)).toEqual([1]);
+    });
+
+    it('lists the campuses of a category in campus order', () => {
+        const result = buildOverview(events, master, technik);
+        expect(categoryCampuses(technik, master, result).map((c) => c.name)).toEqual(['Standort A', 'Standort Ü']);
+    });
+});
+
+describe('view', () => {
+    const result = buildOverview(events, master, technik);
+    const state: ViewState = { categoryKey: technik.key, month: new Date(2026, 11, 1), view: 'month', onlyOpen: false, hiddenCampusIds: [2], selectedDay: '2026-12-06' };
+
+    it('escapes names and marks open slots', () => {
+        const html = renderEvent(result[1]!, 'https://x.church.tools/');
+        expect(html).toContain('dov-has-open');
+        expect(html).toContain('<span class="dov-slot dov-open" title="Offene Position">OFFEN</span>');
+        expect(html).toContain('href="https://x.church.tools/?q=churchservice&amp;id=1"');
+        expect(renderEvent(result[0]!, 'https://x')).toContain('Anna &lt;b&gt;');
+        expect(renderEvent(result[0]!, 'https://x')).not.toContain('<b>');
+    });
+
+    it('renders a full month grid with the selected day detail', () => {
+        const html = renderMonth(state, result, 'https://x');
+        expect(html.match(/data-action="select-day"/g)).toHaveLength(35);
+        expect(html).toContain('data-day="2026-12-06" aria-label="So., 06.12.2026: 2 Termine, 1 offen" aria-pressed="true"');
+        expect(html).toContain('dov-detail');
+    });
+
+    it('shows hidden campuses as inactive chips', () => {
+        const html = renderToolbar(state, categories, categoryCampuses(technik, master, result));
+        expect(html).toContain('data-campus="2" aria-pressed="false"');
+        expect(html).toContain('<option value="technik" selected>Technik</option>');
+    });
+});
+
+describe('helpers', () => {
+    it('builds event links without double slashes', () => {
+        expect(eventUrl('https://x.church.tools//', 5)).toBe('https://x.church.tools/?q=churchservice&id=5');
+    });
+    it('reads the project version from version.go', () => {
+        expect(readProjectVersion()).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
+    });
+});
