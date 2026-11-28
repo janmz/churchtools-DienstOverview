@@ -2,9 +2,9 @@
 
 [Deutsch](README.de.md)
 
-Overview of all services of one **service category** (e.g. "Technik") across
-**all campuses** of a ChurchTools multisite instance, with **open positions**
-clearly marked.
+Overview of all services of one **service category** (e.g. "Technik") or one
+**service** (e.g. "Predigt") across **all campuses** of a ChurchTools multisite
+instance, with **open positions** clearly marked.
 
 | Display | Meaning |
 | --- | --- |
@@ -24,11 +24,17 @@ Shared code lives in the library [`../utilities`](../utilities)
 (`github.com/janmz/churchtools-utilities`, Go and TypeScript), which is also used
 by `churchtools-invite` and `churchtools-dup`.
 
-## Categories and campuses
+## Categories, services and campuses
 
-- A **service category** combines all **service groups with the same name**
-  (case, umlauts and punctuation ignored). If every campus has a service group
-  "Technik", they appear together.
+There are two ways to select (case, umlauts and punctuation are ignored):
+
+- A **service category** combines all **service groups with the same name**.
+  If every campus has a service group "Technik", they appear together.
+- A **service** combines all **services with the same first word**, also from
+  different service groups. This fits services named
+  "<service> <campus tag>": "Predigt A" and "Predigt Standort B" appear
+  together as "Predigt". A hyphen does not separate ("Predigt-A" stays
+  "Predigt-A").
 - The **campus** of an event comes from the event's calendar (`campusId`).
   Users without access to that calendar get the campus name from the event
   data; events without campus are shown as "Ohne Standort".
@@ -52,7 +58,8 @@ Upload the ZIP under **Administration → Erweiterungen → Erweiterung hochlade
 `https://<instance>/ccm/dienstoverview/`; who may see it is configured in
 ChurchTools.
 
-Usage: choose the category, switch months with ‹ ›, toggle campuses with the
+Usage: choose a category (section "Dienstgruppen") or a service (section
+"Dienste") in the list, switch months with ‹ ›, toggle campuses with the
 chips, "nur offene" shows only events with open positions. Clicking a day shows
 all its services; the event name opens ChurchTools service planning. Narrow
 screens (phones) start in list view. The selection is stored in the browser
@@ -73,10 +80,12 @@ credentials.
 
 ```bash
 go build -o dienstoverview .        # needs ../utilities
-dienstoverview setup init           # instance, login token/password, time zone, default category
+dienstoverview setup init           # instance, login token/password, time zone, default category or service
 dienstoverview setup test
 dienstoverview list categories
+dienstoverview list services        # services merged by their first word
 dienstoverview list campuses
+dienstoverview export -d Predigt -o predigt.html   # all "Predigt …" services of all campuses
 dienstoverview export -k Technik
 dienstoverview export -k Technik --months 2 -o technik.html
 dienstoverview export -k Technik --only-open --no-names -o offen.html
@@ -86,6 +95,7 @@ dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o mu
 | Option | Meaning |
 | --- | --- |
 | `-k, --category` | category (name, part of it, or ID of one of its groups); default `category` from the config |
+| `-d, --service` | service (first word, part of it, or ID of one of its services); default `service` from the config; not together with `-k` |
 | `--from`, `--to` | range (`YYYY-MM-DD` or `DD.MM.YYYY`); default today to today + `--months` |
 | `--months` | range length without `--to` (1–12, default 3) |
 | `--campus` | only these campuses (repeatable; `0` = without campus) |
@@ -97,7 +107,8 @@ dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o mu
 
 Config (`config.json`, template `config.example.json`): `base_url`, optional
 `main_url` (central instance for sub-instances), `login_token` **or**
-`username`/`password`, `timezone` (default `Europe/Berlin`), `category`.
+`username`/`password`, `timezone` (default `Europe/Berlin`), `category`
+**or** `service` (default selection for `export`; options take precedence).
 Credentials are encrypted machine-bound on first load (`janmz/sconfig`); the
 file is restricted to the current user. `CT_BASE_URL`, `CT_MAIN_URL`,
 `CT_LOGIN_TOKEN`, `CT_USERNAME`, `CT_PASSWORD`, `CT_TIMEZONE` override the file

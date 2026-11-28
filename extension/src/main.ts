@@ -1,14 +1,16 @@
 /**
  * DienstOverview – ChurchTools extension entry point.
  *
- * Shows all services of one service category (service groups with the same
- * name across campuses) in a month or list view and marks open positions.
+ * Shows all services of one category across campuses – service groups with
+ * the same name, or services with the same first word ("Predigt A",
+ * "Predigt B" → "Predigt") – in a month or list view and marks open positions.
  * Runs with the session and permissions of the logged-in ChurchTools user.
  */
 import {
     addDays,
     addMonths,
     buildCategories,
+    buildServiceCategories,
     endOfMonth,
     escapeHtml,
     initChurchTools,
@@ -102,7 +104,9 @@ function showError(error: unknown): void {
 
 async function render(): Promise<void> {
     const token = ++renderToken;
-    const category = categories.find((c) => c.key === state.categoryKey) ?? categories[0];
+    // Keys saved before 0.1.1 had no kind prefix; they meant service groups.
+    const savedKey = state.categoryKey.includes(':') ? state.categoryKey : `group:${state.categoryKey}`;
+    const category = categories.find((c) => c.key === savedKey) ?? categories[0];
     if (!category) {
         part('toolbar').innerHTML = '';
         part('content').innerHTML = '<p class="dov-empty">Keine Dienstgruppen sichtbar. Für diese Ansicht sind Leserechte in der Dienstplanung nötig.</p>';
@@ -135,7 +139,7 @@ async function render(): Promise<void> {
 
     part('toolbar').innerHTML = renderToolbar(state, categories, campuses);
     part('summary').innerHTML = renderSummary(visible);
-    const emptyText = state.onlyOpen ? 'Keine offenen Positionen in diesem Monat.' : 'Keine Termine mit Diensten dieser Kategorie in diesem Monat.';
+    const emptyText = state.onlyOpen ? 'Keine offenen Positionen in diesem Monat.' : 'Keine Termine mit Diensten dieser Auswahl in diesem Monat.';
     content.innerHTML = state.view === 'month' ? renderMonth(state, visible, baseUrl) : renderList(visible, baseUrl, emptyText);
     content.setAttribute('aria-busy', 'false');
 }
@@ -213,7 +217,7 @@ async function start(): Promise<void> {
             loadCalendars(api).catch(() => []),
         ]);
         master = { services, campuses, calendars };
-        categories = buildCategories(groups);
+        categories = [...buildCategories(groups), ...buildServiceCategories(services, groups)];
         await render();
     } catch (error) {
         showError(error);

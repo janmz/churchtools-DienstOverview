@@ -16,7 +16,7 @@ import (
 
 var listCmd = &cobra.Command{
 	Use:   "list",
-	Short: "Dienstkategorien oder Standorte auflisten",
+	Short: "Dienstkategorien, Dienste oder Standorte auflisten",
 	Args:  ctcli.NoSubcommandArgs,
 	RunE:  ctcli.SubcommandRequired,
 }
@@ -43,6 +43,32 @@ var listCategoriesCmd = &cobra.Command{
 	},
 }
 
+var listServicesCmd = &cobra.Command{
+	Use:   "services",
+	Short: "Dienste mit gleichem ersten Wort (z. B. \"Predigt A\", \"Predigt B\" → \"Predigt\") auflisten",
+	Args:  ctcli.NoSubcommandArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		_, client, err := loadAndConnect()
+		if err != nil {
+			return err
+		}
+		groups, err := client.ListServiceGroups()
+		if err != nil {
+			return err
+		}
+		services, err := client.ListServices()
+		if err != nil {
+			return err
+		}
+		campuses, err := client.ListCampuses()
+		if err != nil {
+			return err
+		}
+		printCategories(cmd.OutOrStdout(), overview.ServiceCategories(services, groups), campusNames(campuses))
+		return nil
+	},
+}
+
 var listCampusesCmd = &cobra.Command{
 	Use:   "campuses",
 	Short: "Standorte (Predigtorte) auflisten",
@@ -65,7 +91,7 @@ var listCampusesCmd = &cobra.Command{
 }
 
 func init() {
-	listCmd.AddCommand(listCategoriesCmd, listCampusesCmd)
+	listCmd.AddCommand(listCategoriesCmd, listServicesCmd, listCampusesCmd)
 }
 
 func campusNames(campuses []ctapi.Campus) map[int]string {
@@ -76,8 +102,9 @@ func campusNames(campuses []ctapi.Campus) map[int]string {
 	return names
 }
 
-// printCategories prints "ID  Name  (Standorte)"; the ID of a category is
-// the ID of its first service group and is accepted by --category.
+// printCategories prints "ID  Name  (Standorte)"; the ID is that of the
+// first service group (--category) or the first service (--service) of the
+// category; any of its IDs is accepted.
 func printCategories(w io.Writer, categories []overview.Category, campuses map[int]string) {
 	for _, cat := range categories {
 		var names []string
@@ -88,42 +115,51 @@ func printCategories(w io.Writer, categories []overview.Category, campuses map[i
 				names = append(names, fmt.Sprintf("Standort %d", id))
 			}
 		}
-		fmt.Fprintf(w, "%5d  %-30s (%s)\n", cat.GroupIDs[0], textnorm.Printable(cat.Name), strings.Join(names, ", "))
+		fmt.Fprintf(w, "%5d  %-30s (%s)\n", categoryIDs(cat)[0], textnorm.Printable(cat.Name), strings.Join(names, ", "))
 	}
 }
 
-// categoryKind describes --category for lookup error messages.
-var categoryKind = ctcli.LookupKind{Flag: "--category", Label: "Dienstkategorie", ListCmd: "dienstoverview list categories"}
+// categoryKind and serviceKind describe --category and --service for lookup
+// error messages.
+var (
+	categoryKind = ctcli.LookupKind{Flag: "--category", Label: "Dienstkategorie", ListCmd: "dienstoverview list categories"}
+	serviceKind  = ctcli.LookupKind{Flag: "--service", Label: "Dienst", ListCmd: "dienstoverview list services"}
+)
 
 // campusKind describes --campus for lookup error messages.
 var campusKind = ctcli.LookupKind{Flag: "--campus", Label: "Standort", ListCmd: "dienstoverview list campuses"}
 
-// resolveCategory accepts a category name or the ID of any of its groups.
-func resolveCategory(categories []overview.Category, value string) (overview.Category, error) {
+// resolveCategory accepts a category name or the ID of any of its service
+// groups (KindGroup) or services (KindService). All categories must be of
+// one kind; kind only shapes the error messages.
+func resolveCategory(categories []overview.Category, value string, kind ctcli.LookupKind) (overview.Category, error) {
 	var items []ctcli.NamedItem
-	byGroup := map[int]overview.Category{}
+	byID := map[int]overview.Category{}
 	for _, cat := range categories {
-		items = append(items, ctcli.NamedItem{ID: cat.GroupIDs[0], Name: cat.Name})
-		for _, id := range cat.GroupIDs {
-			byGroup[id] = cat
+		ids := categoryIDs(cat)
+		items = append(items, ctcli.NamedItem{ID: ids[0], Name: cat.Name})
+		for _, id := range ids {
+			byID[id] = cat
 		}
 	}
-	// Any group ID of a category selects the whole category.
-	if cat, ok := lookupByGroupID(byGroup, value); ok {
-		return cat, nil
+	// Any ID of a category selects the whole category.
+	if id, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
+		if cat, ok := byID[id]; ok {
+			return cat, nil
+		}
 	}
-	id, err := ctcli.ResolveNamedItem(categoryKind, items, value)
+	id, err := ctcli.ResolveNamedItem(kind, items, value)
 	if err != nil {
 		return overview.Category{}, err
 	}
-	return byGroup[id], nil
+	return byID[id], nil
 }
 
-func lookupByGroupID(byGroup map[int]overview.Category, value string) (overview.Category, bool) {
-	id, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
-		return overview.Category{}, false
+// categoryIDs returns the IDs that select a category: its services for
+// KindService, its service groups otherwise. Never empty.
+func categoryIDs(cat overview.Category) []int {
+	if cat.Kind == overview.KindService {
+		return cat.ServiceIDs
 	}
-	cat, ok := byGroup[id]
-	return cat, ok
+	return cat.GroupIDs
 }

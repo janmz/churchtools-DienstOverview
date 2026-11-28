@@ -3,6 +3,23 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.2.0.5] - 2026-11-28 15:43:27
+
+### Neu
+
+- Auswahl nach **Dienst**: Dienste mit gleichem ersten Wort werden über alle
+  Dienstgruppen und Standorte zusammengefasst („Predigt A“, „Predigt Standort B“
+  → „Predigt“). Die Auswahl nach Dienstkategorie (gleichnamige Dienstgruppen)
+  bleibt erhalten.
+- Erweiterung: Die Auswahlliste hat die Abschnitte „Dienstgruppen“ und
+  „Dienste“; gespeicherte Auswahlen früherer Versionen gelten weiter als
+  Dienstgruppe. Beispieldaten (`VITE_MOCK`) enthalten Dienste „Predigt A/B/C“.
+- Kommandozeile: `export -d/--service <Dienst>` (Name, Teil davon oder ID eines
+  seiner Dienste; nicht zusammen mit `-k`), `list services`, Konfigurations-
+  schlüssel `service` (nur einer von `category` und `service` erlaubt);
+  `setup init` bietet einen Standarddienst an, wenn keine Standardkategorie
+  gewählt wird.
+
 ## [0.1.0.4] - 2026-11-28 15:23:58
 
 ### Geändert

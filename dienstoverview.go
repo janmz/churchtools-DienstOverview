@@ -11,13 +11,14 @@ package main
  *     z. B. für Aushänge, E-Mails oder geplante Aufgaben.
  * Gemeinsamer Code liegt in ../utilities (github.com/janmz/churchtools-utilities).
  *
- * Version: 0.1.0.4 (in version.go zu ändern)
+ * Version: 0.2.0.5 (in version.go zu ändern)
  *
  * Author: Jan Neuhaus, VAYA Consulting, https://vaya-consulting.de/development
  *
  * Repository: https://github.com/janmz/churchtools-DienstOverview
  *
  * ChangeLog:
+ *  28.11.26	0.2.0	Feature: Auswahl nach Dienst (gleiches erstes Wort, z. B. Predigt A/B) neben Dienstkategorie
  *  28.11.26	0.1.0	Modulpfad github.com/janmz/churchtools-DienstOverview (wie das Repository)
  *  28.11.26	0.1.0	Beispiele und Testdaten nur mit neutralen Platzhaltern
  *  28.11.26	0.1.0	Fix: base_url wird auch ohne Zugangsdaten normalisiert

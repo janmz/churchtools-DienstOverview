@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCategories, type CtEvent, type EventService } from '@janmz/churchtools-utilities';
+import { buildCategories, buildServiceCategories, type CtEvent, type EventService } from '@janmz/churchtools-utilities';
 import { buildOverview, categoryCampuses, eventUrl, totals, type MasterData } from '../src/overview';
 import { renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
 import { readProjectVersion } from '../vite.config';
@@ -69,6 +69,29 @@ describe('buildOverview', () => {
         const result = buildOverview(events, master, technik);
         expect(categoryCampuses(technik, master, result).map((c) => c.name)).toEqual(['Standort A', 'Standort Ü']);
     });
+
+    it('selects services by their first word across groups and campuses', () => {
+        const predigtMaster: MasterData = {
+            ...master,
+            services: [
+                { id: 50, name: 'Predigt A', serviceGroupId: 500, sortKey: 1 },
+                { id: 51, name: 'Moderation A', serviceGroupId: 500, sortKey: 2 },
+                { id: 60, name: 'Predigt Ü', serviceGroupId: 600, sortKey: 1 },
+            ],
+        };
+        const groups = [
+            { id: 500, name: 'Verkündigung A', campusId: 1, sortKey: 1 },
+            { id: 600, name: 'Verkündigung Ü', campusId: 2, sortKey: 1 },
+        ];
+        const predigt = buildServiceCategories(predigtMaster.services, groups).find((c) => c.key === 'service:predigt')!;
+        const result = buildOverview(
+            [ev(7, 5, '2026-12-06T09:30:00Z', [slot(50), slot(51)]), ev(8, 6, '2026-12-06T11:00:00Z', [slot(60, { person: { title: 'Bea', domainIdentifier: '8' } })])],
+            predigtMaster,
+            predigt,
+        );
+        expect(result.map((e) => [e.eventId, e.services.map((s) => s.name)])).toEqual([[7, ['Predigt A']], [8, ['Predigt Ü']]]);
+        expect(categoryCampuses(predigt, predigtMaster, result).map((c) => c.id)).toEqual([1, 2]);
+    });
 });
 
 describe('view', () => {
@@ -94,7 +117,10 @@ describe('view', () => {
     it('shows hidden campuses as inactive chips', () => {
         const html = renderToolbar(state, categories, categoryCampuses(technik, master, result));
         expect(html).toContain('data-campus="2" aria-pressed="false"');
-        expect(html).toContain('<option value="technik" selected>Technik</option>');
+        expect(html).toContain('<optgroup label="Dienstgruppen"><option value="group:technik" selected>Technik</option>');
+        expect(html).not.toContain('label="Dienste"'); // no service categories passed
+        const withServices = renderToolbar(state, [...categories, ...buildServiceCategories([{ id: 50, name: 'Predigt A', serviceGroupId: 100, sortKey: 1 }], [])], []);
+        expect(withServices).toContain('<optgroup label="Dienste"><option value="service:predigt">Predigt</option></optgroup>');
     });
 });
 

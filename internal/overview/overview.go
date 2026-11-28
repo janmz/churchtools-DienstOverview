@@ -1,5 +1,5 @@
-// Package overview builds the service overview of one category across all
-// campuses (Predigtorte): which events need which services, and which slots
+// Package overview builds the service overview of one category (service
+// groups or services with the same first word) across all campuses (Predigtorte): which events need which services, and which slots
 // are open, requested or confirmed. The rules match the extension
 // (extension/src/overview.ts) and the shared library (ctapi.EventService).
 package overview
@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/janmz/churchtools-utilities/ctapi"
 	"github.com/janmz/churchtools-utilities/textnorm"
@@ -19,13 +20,28 @@ const NoCampusID = 0
 // NoCampusName is shown for events without campus.
 const NoCampusName = "Ohne Standort"
 
-// Category is what the user selects: all service groups with the same
-// folded name, e.g. "Technik" of every campus.
+// Kind of a category.
+const (
+	// KindGroup merges service groups with the same (folded) name.
+	KindGroup = "group"
+	// KindService merges services with the same first word, e.g.
+	// "Predigt A" and "Predigt Standort B" → "Predigt".
+	KindService = "service"
+)
+
+// Category is what the user selects, merged across campuses: service groups
+// with the same name (KindGroup) or services with the same first word
+// (KindService). Key carries the kind ("group:technik", "service:predigt"),
+// like the extension (CATEGORY_KEY_PREFIX in the shared TS package).
 type Category struct {
-	Key       string
-	Name      string
-	GroupIDs  []int
-	CampusIDs []int
+	Kind     string
+	Key      string
+	Name     string
+	GroupIDs []int
+	// ServiceIDs of a KindService category; empty for KindGroup (all
+	// services of its groups).
+	ServiceIDs []int
+	CampusIDs  []int
 }
 
 // Categories merges service groups with equal (folded) names, ordered like
@@ -42,24 +58,96 @@ func Categories(groups []ctapi.ServiceGroup) []Category {
 	index := map[string]int{}
 	for _, group := range sorted {
 		name := strings.TrimSpace(group.DisplayName())
-		key := textnorm.FoldAlnum(name)
+		key := KindGroup + ":" + textnorm.FoldAlnum(name)
 		pos, ok := index[key]
 		if !ok {
 			pos = len(result)
 			index[key] = pos
-			result = append(result, Category{Key: key, Name: name})
+			result = append(result, Category{Kind: KindGroup, Key: key, Name: name})
 		}
 		cat := &result[pos]
 		cat.GroupIDs = append(cat.GroupIDs, group.ID)
-		campusID := NoCampusID
-		if group.CampusID != nil {
-			campusID = *group.CampusID
-		}
-		if !containsInt(cat.CampusIDs, campusID) {
-			cat.CampusIDs = append(cat.CampusIDs, campusID)
-		}
+		cat.addCampus(groupCampus(group))
 	}
 	return result
+}
+
+// ServicePrefix returns the first word of a service name, the part shared by
+// all campuses ("Predigt A" → "Predigt"); trailing punctuation is dropped.
+func ServicePrefix(name string) string {
+	fields := strings.Fields(name)
+	if len(fields) == 0 {
+		return ""
+	}
+	trimmed := strings.TrimRightFunc(fields[0], func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) })
+	if trimmed == "" {
+		return fields[0]
+	}
+	return trimmed
+}
+
+// ServiceCategories merges services with the same (folded) first word,
+// ordered by key. groups supply the campus of each service; services of
+// groups the user cannot see are included but add no campus.
+func ServiceCategories(services []ctapi.Service, groups []ctapi.ServiceGroup) []Category {
+	groupByID := map[int]ctapi.ServiceGroup{}
+	for _, g := range groups {
+		groupByID[g.ID] = g
+	}
+	sorted := append([]ctapi.Service(nil), services...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].SortKey != sorted[j].SortKey {
+			return sorted[i].SortKey < sorted[j].SortKey
+		}
+		return strings.ToLower(sorted[i].DisplayName()) < strings.ToLower(sorted[j].DisplayName())
+	})
+	var result []Category
+	index := map[string]int{}
+	for _, svc := range sorted {
+		name := ServicePrefix(svc.DisplayName())
+		folded := textnorm.FoldAlnum(name)
+		if folded == "" {
+			continue
+		}
+		key := KindService + ":" + folded
+		pos, ok := index[key]
+		if !ok {
+			pos = len(result)
+			index[key] = pos
+			result = append(result, Category{Kind: KindService, Key: key, Name: name})
+		}
+		cat := &result[pos]
+		cat.ServiceIDs = append(cat.ServiceIDs, svc.ID)
+		if !containsInt(cat.GroupIDs, svc.ServiceGroupID) {
+			cat.GroupIDs = append(cat.GroupIDs, svc.ServiceGroupID)
+		}
+		if group, found := groupByID[svc.ServiceGroupID]; found {
+			cat.addCampus(groupCampus(group))
+		}
+	}
+	sort.SliceStable(result, func(i, j int) bool { return result[i].Key < result[j].Key })
+	return result
+}
+
+// selects reports whether svc belongs to the category.
+func (c Category) selects(svc ctapi.Service) bool {
+	if c.Kind == KindService {
+		return containsInt(c.ServiceIDs, svc.ID)
+	}
+	return containsInt(c.GroupIDs, svc.ServiceGroupID)
+}
+
+func (c *Category) addCampus(campusID int) {
+	if !containsInt(c.CampusIDs, campusID) {
+		c.CampusIDs = append(c.CampusIDs, campusID)
+	}
+}
+
+func groupCampus(group ctapi.ServiceGroup) int {
+	if group.CampusID != nil {
+		return *group.CampusID
+	}
+	return NoCampusID
 }
 
 // CampusRef is the resolved campus of an event.
@@ -143,12 +231,8 @@ func Build(data Data, category Category, opts Options) []EventOverview {
 		loc = time.Local
 	}
 	services := map[int]ctapi.Service{}
-	groupIDs := map[int]bool{}
-	for _, id := range category.GroupIDs {
-		groupIDs[id] = true
-	}
 	for _, svc := range data.Services {
-		if groupIDs[svc.ServiceGroupID] {
+		if category.selects(svc) {
 			services[svc.ID] = svc
 		}
 	}

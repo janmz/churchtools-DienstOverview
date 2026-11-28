@@ -83,3 +83,14 @@ func TestValidateNormalisesURLWithoutLogin(t *testing.T) {
 		t.Fatalf("base url = %q", cfg.BaseURL)
 	}
 }
+
+func TestValidateRejectsCategoryAndService(t *testing.T) {
+	cfg := config.Config{BaseURL: "demo", LoginTokenPassword: "tok", Category: "Technik", Service: "Predigt"}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "nicht gleichzeitig") {
+		t.Fatalf("expected error for category and service, got %v", err)
+	}
+	cfg.Category = ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("service only: %v", err)
+	}
+}

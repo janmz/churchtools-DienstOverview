@@ -14,6 +14,8 @@ const calendars = campuses.map((c) => ({ id: 10 + c.id, name: `Gottesdienste ${c
 const groups = [
     ...campuses.map((c) => ({ id: 100 + c.id, name: 'Technik', campusId: c.id, sortKey: 1 })),
     ...campuses.map((c) => ({ id: 200 + c.id, name: 'Musik', campusId: c.id, sortKey: 2 })),
+    // Services named "<Dienst> <Kennung>", merged by their first word.
+    ...campuses.map((c) => ({ id: 400 + c.id, name: `Verkündigung ${c.shorty}`, campusId: c.id, sortKey: 4 })),
     { id: 300, name: 'Kindergottesdienst', campusId: null, sortKey: 3 },
 ];
 const services = [
@@ -22,6 +24,8 @@ const services = [
         { id: 1100 + c.id, name: 'Licht', serviceGroupId: 100 + c.id, sortKey: 2 },
         { id: 1200 + c.id, name: 'Stream', serviceGroupId: 100 + c.id, sortKey: 3 },
         { id: 2000 + c.id, name: 'Lobpreisleitung', serviceGroupId: 200 + c.id, sortKey: 1 },
+        { id: 4000 + c.id, name: `Predigt ${c.shorty}`, serviceGroupId: 400 + c.id, sortKey: 1 },
+        { id: 4100 + c.id, name: `Moderation ${c.shorty}`, serviceGroupId: 400 + c.id, sortKey: 2 },
     ]),
     { id: 3000, name: 'Leitung', serviceGroupId: 300, sortKey: 1 },
 ];
@@ -63,6 +67,8 @@ function events(from: Date, to: Date): CtEvent[] {
                     ...slots(id, 1100 + campus.id, 1),
                     ...(campus.id === 1 ? slots(id, 1200 + campus.id, 2) : []),
                     ...slots(id, 2000 + campus.id, 1),
+                    ...slots(id, 4000 + campus.id, 1),
+                    ...(weekday === 0 ? slots(id, 4100 + campus.id, 1) : []),
                     ...(weekday === 0 ? slots(id, 3000, 2) : []),
                 ],
             });

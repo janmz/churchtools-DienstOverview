@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/janmz/churchtools-DienstOverview/internal/config"
@@ -18,6 +19,7 @@ import (
 
 var exportOpts struct {
 	category string
+	service  string
 	from     string
 	to       string
 	months   int
@@ -33,8 +35,12 @@ var exportOpts struct {
 var exportCmd = &cobra.Command{
 	Use:   "export",
 	Short: "Dienstübersicht einer Kategorie exportieren (Text, CSV, HTML, iCal)",
-	Long: `Exportiert alle Termine mit Diensten der gewählten Dienstkategorie über alle
-Standorte. Offene Positionen werden markiert (Text: "OFFEN", HTML: rot,
+	Long: `Exportiert alle Termine mit Diensten der gewählten Auswahl über alle
+Standorte:
+  -k/--category  Dienstkategorie: gleichnamige Dienstgruppen aller Standorte
+  -d/--service   Dienst: alle Dienste mit gleichem ersten Wort, z. B. "Predigt"
+                 für "Predigt A", "Predigt Standort B"
+Offene Positionen werden markiert (Text: "OFFEN", HTML: rot,
 iCal: "n offen" im Titel); angefragte, noch nicht zugesagte Plätze gelten als
 "angefragt".
 
@@ -43,6 +49,7 @@ Das Format ergibt sich aus --format oder der Dateiendung von --output
 	Example: `  dienstoverview export -k Technik
   dienstoverview export -k Technik --months 2 -o technik.html
   dienstoverview export -k 12 --only-open --no-names -o offen.html
+  dienstoverview export -d Predigt -o predigt.html
   dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o musik.ics`,
 	Args: ctcli.NoSubcommandArgs,
 	RunE: runExport,
@@ -51,6 +58,8 @@ Das Format ergibt sich aus --format oder der Dateiendung von --output
 func init() {
 	f := exportCmd.Flags()
 	f.StringVarP(&exportOpts.category, "category", "k", "", "Dienstkategorie: Name oder ID (Standard: \"category\" aus der Konfiguration)")
+	f.StringVarP(&exportOpts.service, "service", "d", "", "Dienst (erstes Wort des Dienstnamens): Name oder ID (Standard: \"service\" aus der Konfiguration)")
+	exportCmd.MarkFlagsMutuallyExclusive("category", "service")
 	f.StringVar(&exportOpts.from, "from", "", "Erster Tag (JJJJ-MM-TT oder TT.MM.JJJJ, Standard: heute)")
 	f.StringVar(&exportOpts.to, "to", "", "Letzter Tag (Standard: --from plus --months)")
 	f.IntVar(&exportOpts.months, "months", config.DefaultMonths, fmt.Sprintf("Zeitraum in Monaten, wenn --to fehlt (1–%d)", config.MaxMonths))
@@ -90,11 +99,8 @@ func runExport(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return ctcli.UsageErrorf(cmd, "%s", err.Error())
 	}
-	categoryValue := exportOpts.category
-	if categoryValue == "" {
-		categoryValue = cfg.Category
-	}
-	if err := ctcli.RequireNonEmptyFlag(cmd, "--category (-k)", categoryValue); err != nil {
+	byService, selection := exportSelection(cfg)
+	if err := ctcli.RequireNonEmptyFlag(cmd, "--category (-k) oder --service (-d)", selection); err != nil {
 		return err
 	}
 
@@ -106,7 +112,12 @@ func runExport(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	category, err := resolveCategory(overview.Categories(groups), categoryValue)
+	var category overview.Category
+	if byService {
+		category, err = resolveCategory(overview.ServiceCategories(data.Services, groups), selection, serviceKind)
+	} else {
+		category, err = resolveCategory(overview.Categories(groups), selection, categoryKind)
+	}
 	if err != nil {
 		return err
 	}
@@ -158,6 +169,22 @@ func exportRange(loc *time.Location, now time.Time) (time.Time, time.Time, error
 		return from, to, fmt.Errorf("zeitraum zu lang: höchstens %d Monate", config.MaxMonths)
 	}
 	return from, to, nil
+}
+
+// exportSelection returns what to export: a service (true) or a service
+// category (false), and the name or ID given. Flags win over the config
+// (which holds at most one of category and service, see config.Validate).
+func exportSelection(cfg config.Config) (byService bool, value string) {
+	switch {
+	case strings.TrimSpace(exportOpts.service) != "":
+		return true, exportOpts.service
+	case strings.TrimSpace(exportOpts.category) != "":
+		return false, exportOpts.category
+	case strings.TrimSpace(cfg.Service) != "":
+		return true, cfg.Service
+	default:
+		return false, cfg.Category
+	}
 }
 
 // loadOverviewData loads everything needed for an overview. Events are

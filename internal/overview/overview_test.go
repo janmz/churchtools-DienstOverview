@@ -158,3 +158,56 @@ func TestCampusResolverFallsBackToCalendarAttribute(t *testing.T) {
 		t.Fatalf("nil calendar ref = %+v", ref)
 	}
 }
+
+func TestServicePrefix(t *testing.T) {
+	cases := map[string]string{
+		"Predigt A":               "Predigt",
+		"  Predigt   Standort B ": "Predigt",
+		"Predigt: A":              "Predigt",
+		"Predigt-A":               "Predigt-A",
+		"Moderation":              "Moderation",
+		"   ":                     "",
+	}
+	for in, want := range cases {
+		if got := ServicePrefix(in); got != want {
+			t.Errorf("ServicePrefix(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestServiceCategoriesMergeFirstWordAcrossGroups(t *testing.T) {
+	a, b := 1, 2
+	groups := []ctapi.ServiceGroup{{ID: 1, Name: "Verkündigung A", CampusID: &a}, {ID: 2, Name: "Verkündigung B", CampusID: &b}}
+	services := []ctapi.Service{
+		{ID: 10, Name: "Predigt A", ServiceGroupID: 1, SortKey: 1},
+		{ID: 11, Name: "Moderation A", ServiceGroupID: 1, SortKey: 2},
+		{ID: 20, Name: "predigt Standort B", ServiceGroupID: 2, SortKey: 1},
+		{ID: 30, Name: "Predigt X", ServiceGroupID: 99, SortKey: 1},
+	}
+	cats := ServiceCategories(services, groups)
+	if len(cats) != 2 || cats[0].Key != "service:moderation" || cats[1].Key != "service:predigt" {
+		t.Fatalf("categories = %+v", cats)
+	}
+	predigt := cats[1]
+	if predigt.Kind != KindService || predigt.Name != "Predigt" ||
+		len(predigt.ServiceIDs) != 3 || len(predigt.GroupIDs) != 3 || len(predigt.CampusIDs) != 2 {
+		t.Fatalf("predigt = %+v", predigt)
+	}
+
+	// Build keeps only the selected services, from all groups.
+	data := Data{
+		Services:  services,
+		Campuses:  []ctapi.Campus{{ID: 1, Name: "Standort A"}, {ID: 2, Name: "Standort B"}},
+		Calendars: []ctapi.Calendar{{ID: 5, CampusID: &a}, {ID: 6, CampusID: &b}},
+		Events: []ctapi.Event{
+			{ID: 1, Name: "GD", StartDate: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC), Calendar: &ctapi.DomainObject{DomainIdentifier: "5"},
+				EventServices: []ctapi.EventService{{ServiceID: 10, IsValid: true}, {ServiceID: 11, IsValid: true}}},
+			{ID: 2, Name: "GD", StartDate: time.Date(2026, 12, 6, 11, 0, 0, 0, time.UTC), Calendar: &ctapi.DomainObject{DomainIdentifier: "6"},
+				EventServices: []ctapi.EventService{{ServiceID: 20, IsValid: true}}},
+		},
+	}
+	events := Build(data, predigt, Options{Location: time.UTC})
+	if len(events) != 2 || len(events[0].Services) != 1 || events[0].Services[0].ServiceID != 10 || events[1].Services[0].ServiceID != 20 {
+		t.Fatalf("events = %+v", events)
+	}
+}

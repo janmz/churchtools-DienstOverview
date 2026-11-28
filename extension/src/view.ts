@@ -111,16 +111,26 @@ export function renderMonth(state: ViewState, events: EventOverview[], baseUrl: 
         .join('');
     const selected = state.selectedDay ? byDay.get(state.selectedDay) ?? [] : [];
     const detail = state.selectedDay
-        ? `<div class="dov-detail" aria-live="polite">${renderList(selected, baseUrl, 'An diesem Tag keine Termine mit Diensten dieser Kategorie.')}</div>`
+        ? `<div class="dov-detail" aria-live="polite">${renderList(selected, baseUrl, 'An diesem Tag keine Termine mit Diensten dieser Auswahl.')}</div>`
         : `<p class="dov-hint">Tag anklicken, um die Dienste im Detail zu sehen.</p>`;
     return `<div class="dov-grid" role="grid">${head}${cells}</div>${detail}`;
 }
 
+/** Sections of the category list, in display order. */
+const CATEGORY_GROUPS: { kind: ServiceCategory['kind']; label: string }[] = [
+    { kind: 'group', label: 'Dienstgruppen' },
+    { kind: 'service', label: 'Dienste' },
+];
+
 /** Toolbar with category, navigation, view and filters. */
 export function renderToolbar(state: ViewState, categories: ServiceCategory[], campuses: CampusRef[]): string {
-    const options = categories
-        .map((c) => `<option value="${escapeHtml(c.key)}"${c.key === state.categoryKey ? ' selected' : ''}>${escapeHtml(c.name)}</option>`)
-        .join('');
+    const option = (c: ServiceCategory) => `<option value="${escapeHtml(c.key)}"${c.key === state.categoryKey ? ' selected' : ''}>${escapeHtml(c.name)}</option>`;
+    // Two switchable kinds in one list: service groups, and services merged
+    // by their first word ("Predigt A", "Predigt B" → "Predigt").
+    const options = CATEGORY_GROUPS.map(({ kind, label }) => {
+        const items = categories.filter((c) => c.kind === kind).map(option).join('');
+        return items ? `<optgroup label="${label}">${items}</optgroup>` : '';
+    }).join('');
     const campusChips = campuses
         .map((c) => {
             const active = !state.hiddenCampusIds.includes(c.id);
@@ -128,7 +138,7 @@ export function renderToolbar(state: ViewState, categories: ServiceCategory[], c
         })
         .join('');
     return `<div class="dov-toolbar">
-<label class="dov-field">Dienstkategorie
+<label class="dov-field">Dienstgruppe oder Dienst
 <select data-action="category">${options}</select></label>
 <div class="dov-nav" role="group" aria-label="Monat">
 <button type="button" data-action="prev" aria-label="Vorheriger Monat">‹</button>

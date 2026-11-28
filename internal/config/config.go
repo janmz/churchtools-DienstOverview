@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -40,8 +41,13 @@ type Config struct {
 	SecurePassword           string `json:"secure_password,omitempty"`
 	// Timezone (IANA name) for dates in exports, e.g. "Europe/Berlin".
 	Timezone string `json:"timezone,omitempty"`
-	// Category is the default service category (name or ID) for export.
+	// Category is the default service category (service groups with the
+	// same name; name or ID) for export.
 	Category string `json:"category,omitempty"`
+	// Service is the default service (first word of the service names, e.g.
+	// "Predigt" for "Predigt A", "Predigt B"; name or ID) for export. Only one
+	// of Category and Service may be set.
+	Service string `json:"service,omitempty"`
 }
 
 // Location returns the configured time zone (DefaultTimezone when unset).
@@ -113,8 +119,12 @@ func (c *Config) applyEnv() {
 	ctconfig.ApplyEnv(&c.Timezone, "CT_TIMEZONE")
 }
 
-// Validate normalises the URLs and checks credentials and time zone.
+// Validate normalises the URLs and checks credentials, time zone and that
+// at most one of category and service is set.
 func (c *Config) Validate() error {
+	if strings.TrimSpace(c.Category) != "" && strings.TrimSpace(c.Service) != "" {
+		return errors.New("category und service nicht gleichzeitig setzen (nur eine Standardauswahl für export)")
+	}
 	conn := ctconfig.Connection{
 		BaseURL: c.BaseURL, MainURL: c.MainURL,
 		LoginToken: c.LoginTokenPassword, Username: c.Username, Password: c.Password,

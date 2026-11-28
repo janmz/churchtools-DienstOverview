@@ -12,16 +12,18 @@ var configPath string
 
 var rootCmd = &cobra.Command{
 	Use:   "dienstoverview",
-	Short: "Dienstübersicht einer Dienstkategorie über alle Standorte",
-	Long: `DienstOverview zeigt alle Dienste einer Dienstkategorie (z. B. "Technik")
-über alle Standorte/Predigtorte einer ChurchTools-Multisite-Instanz und markiert
-offene Positionen deutlich.
+	Short: "Dienstübersicht einer Dienstkategorie oder eines Dienstes über alle Standorte",
+	Long: `DienstOverview zeigt alle Dienste einer Dienstkategorie (gleichnamige
+Dienstgruppen, z. B. "Technik") oder eines Dienstes (gleiches erstes Wort, z. B.
+"Predigt" für "Predigt A", "Predigt B") über alle Standorte/Predigtorte einer
+ChurchTools-Multisite-Instanz und markiert offene Positionen deutlich.
 
 Die Kalenderansicht läuft als ChurchTools-Erweiterung (Ordner extension/).
 Diese Kommandozeile erzeugt Exporte (Text, CSV, HTML, iCal), z. B. für Aushänge
 oder geplante Aufgaben.
 
-Ersteinrichtung: 'setup init', danach 'list categories' und 'export'.`,
+Ersteinrichtung: 'setup init', danach 'list categories' bzw. 'list services'
+und 'export'.`,
 	Version: "undefined",
 }
 

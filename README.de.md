@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-Übersicht aller Dienste einer **Dienstkategorie** (z. B. „Technik“) über **alle
-Standorte/Predigtorte** einer ChurchTools-Multisite-Instanz – mit deutlich
-markierten **offenen Positionen**.
+Übersicht aller Dienste einer **Dienstkategorie** (z. B. „Technik“) oder eines
+**Dienstes** (z. B. „Predigt“) über **alle Standorte/Predigtorte** einer
+ChurchTools-Multisite-Instanz – mit deutlich markierten **offenen Positionen**.
 
 | Darstellung | Bedeutung |
 | --- | --- |
@@ -24,11 +24,19 @@ Gemeinsamer Code liegt in der Bibliothek
 [`../utilities`](../utilities) (`github.com/janmz/churchtools-utilities`, Go und
 TypeScript), die auch von `churchtools-invite` und `churchtools-dup` genutzt wird.
 
-## Dienstkategorien und Standorte
+## Dienstkategorien, Dienste und Standorte
 
-- Eine **Dienstkategorie** fasst alle **gleichnamigen Dienstgruppen** zusammen
-  (Groß-/Kleinschreibung, Umlaute und Satzzeichen werden ignoriert). Gibt es an
-  jedem Standort eine Dienstgruppe „Technik“, erscheinen alle zusammen.
+Die Auswahl ist auf zwei Arten möglich (Groß-/Kleinschreibung, Umlaute und
+Satzzeichen werden jeweils ignoriert):
+
+- Eine **Dienstkategorie** fasst alle **gleichnamigen Dienstgruppen** zusammen.
+  Gibt es an jedem Standort eine Dienstgruppe „Technik“, erscheinen alle
+  zusammen.
+- Ein **Dienst** fasst alle **Dienste mit gleichem ersten Wort** zusammen, auch
+  aus verschiedenen Dienstgruppen. Das passt zu Diensten, die nach dem Muster
+  „<Dienst> <Kennung der Gemeinde>“ benannt sind: „Predigt A“ und
+  „Predigt Standort B“ erscheinen zusammen unter „Predigt“. Ein Bindestrich
+  trennt nicht („Predigt-A“ bleibt „Predigt-A“).
 - Der **Standort** eines Termins ergibt sich aus dem Kalender des Termins
   (`campusId`). Wer den Kalender nicht lesen darf, bekommt den Standortnamen aus
   den Termindaten; Termine ohne Standort erscheinen als „Ohne Standort“.
@@ -53,7 +61,8 @@ installieren (Schlüssel `dienstoverview`). Danach ist die Ansicht unter
 `https://<instanz>/ccm/dienstoverview/` erreichbar; Rechte zum Sehen der
 Erweiterung werden in ChurchTools vergeben.
 
-Bedienung: Dienstkategorie wählen, mit ‹ › zwischen Monaten wechseln, Standorte
+Bedienung: in der Auswahlliste eine Dienstkategorie (Abschnitt „Dienstgruppen“)
+oder einen Dienst (Abschnitt „Dienste“) wählen, mit ‹ › zwischen Monaten wechseln, Standorte
 über die Schaltflächen ein- und ausblenden, „nur offene“ zeigt nur Termine mit
 offenen Positionen. Ein Klick auf einen Tag zeigt alle Dienste dieses Tages; der
 Terminname führt in die Dienstplanung von ChurchTools. Auf schmalen Bildschirmen
@@ -75,10 +84,12 @@ sein. Bitte ein Testkonto verwenden, keine Admin-Zugangsdaten.
 
 ```bash
 go build -o dienstoverview .        # benötigt ../utilities
-dienstoverview setup init           # Instanz, Login-Token/Passwort, Zeitzone, Standardkategorie
+dienstoverview setup init           # Instanz, Login-Token/Passwort, Zeitzone, Standardkategorie oder -dienst
 dienstoverview setup test           # Anmeldung und Lesezugriff prüfen
 dienstoverview list categories      # Dienstkategorien mit Standorten
+dienstoverview list services        # Dienste (erstes Wort) mit Standorten
 dienstoverview list campuses
+dienstoverview export -d Predigt -o predigt.html         # alle „Predigt …“-Dienste aller Standorte
 dienstoverview export -k Technik                        # Text auf die Konsole, 3 Monate ab heute
 dienstoverview export -k Technik --months 2 -o technik.html
 dienstoverview export -k Technik --only-open --no-names -o offen.html   # z. B. für einen Aushang
@@ -88,6 +99,7 @@ dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o mu
 | Option | Bedeutung |
 | --- | --- |
 | `-k, --category` | Dienstkategorie (Name, Teil des Namens oder ID einer ihrer Dienstgruppen); Standard aus `category` der Konfiguration |
+| `-d, --service` | Dienst (erstes Wort, Teil davon oder ID eines seiner Dienste); Standard aus `service` der Konfiguration; nicht zusammen mit `-k` |
 | `--from`, `--to` | Zeitraum (`JJJJ-MM-TT` oder `TT.MM.JJJJ`); Standard: heute bis heute + `--months` |
 | `--months` | Länge des Zeitraums ohne `--to` (1–12, Standard 3) |
 | `--campus` | nur diese Standorte (mehrfach; `0` = ohne Standort) |
@@ -99,7 +111,8 @@ dienstoverview export -k Musik --campus "Standort A" --campus "Standort B" -o mu
 
 Konfiguration (`config.json`, Vorlage `config.example.json`): `base_url`,
 optional `main_url` (Zentralinstanz bei Nebeninstanzen), `login_token` **oder**
-`username`/`password`, `timezone` (Standard `Europe/Berlin`), `category`.
+`username`/`password`, `timezone` (Standard `Europe/Berlin`), `category`
+**oder** `service` (Standardauswahl für `export`; Optionen haben Vorrang).
 Zugangsdaten werden beim ersten Laden maschinengebunden verschlüsselt
 (`janmz/sconfig`), die Datei ist nur für den eigenen Benutzer lesbar.
 Umgebungsvariablen `CT_BASE_URL`, `CT_MAIN_URL`, `CT_LOGIN_TOKEN`,

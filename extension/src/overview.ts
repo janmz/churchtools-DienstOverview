@@ -1,10 +1,12 @@
 /**
- * Builds the service overview of one category across all campuses. Same
+ * Builds the service overview of one category (service groups or services
+ * with the same first word) across all campuses. Same
  * rules as the Go package internal/overview, so the extension and the CLI
  * exports always agree on what counts as open.
  */
 import {
     campusResolver,
+    categoryServiceIds,
     displayName,
     slotDisplayName,
     slotState,
@@ -75,8 +77,8 @@ export function addCounts(a: Counts, b: Counts): Counts {
  * campus name. Events without such services are left out.
  */
 export function buildOverview(events: CtEvent[], master: MasterData, category: ServiceCategory, options: BuildOptions = {}): EventOverview[] {
-    const groupIds = new Set(category.groupIds);
-    const services = new Map(master.services.filter((s) => groupIds.has(s.serviceGroupId)).map((s) => [s.id, s]));
+    const serviceIds = categoryServiceIds(category, master.services);
+    const services = new Map(master.services.filter((s) => serviceIds.has(s.id)).map((s) => [s.id, s]));
     const resolve = campusResolver(master.calendars, master.campuses);
     const campusFilter = options.campusIds?.length ? new Set(options.campusIds) : null;
 

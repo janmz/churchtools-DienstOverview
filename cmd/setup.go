@@ -133,17 +133,19 @@ func runSetupInit() error {
 	if err != nil {
 		return fmt.Errorf("dienstgruppen nicht lesbar (Berechtigung für die Dienstplanung?): %w", err)
 	}
+	campuses, _ := client.ListCampuses()
+	names := campusNames(campuses)
+	// Default selection for export: a service category, or else a service.
 	categories := overview.Categories(groups)
 	if len(categories) > 0 {
-		campuses, _ := client.ListCampuses()
-		fmt.Fprintln(os.Stderr, "\nVerfügbare Dienstkategorien:")
-		printCategories(os.Stderr, categories, campusNames(campuses))
+		fmt.Fprintln(os.Stderr, "\nVerfügbare Dienstkategorien (gleichnamige Dienstgruppen):")
+		printCategories(os.Stderr, categories, names)
 		value, err := askDefault("Standardkategorie für export (Name oder ID, leer = keine)", cfg.Category)
 		if err != nil {
 			return err
 		}
 		if value != "" {
-			cat, err := resolveCategory(categories, value)
+			cat, err := resolveCategory(categories, value, categoryKind)
 			if err != nil {
 				return err
 			}
@@ -151,11 +153,44 @@ func runSetupInit() error {
 		}
 		cfg.Category = value
 	}
+	if cfg.Category != "" {
+		cfg.Service = ""
+	} else if err := askDefaultService(client, groups, names, &cfg); err != nil {
+		return err
+	}
 
 	if err := config.Save(configPath, cfg); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "Konfiguration gespeichert (Zugangsdaten verschlüsselt): %s\n", configPath)
+	return nil
+}
+
+// askDefaultService offers the services (merged by their first word) as the
+// default selection for export when no default category was chosen.
+func askDefaultService(client *ctapi.Client, groups []ctapi.ServiceGroup, campuses map[int]string, cfg *config.Config) error {
+	services, err := client.ListServices()
+	if err != nil {
+		return fmt.Errorf("dienste nicht lesbar (Berechtigung für die Dienstplanung?): %w", err)
+	}
+	serviceCategories := overview.ServiceCategories(services, groups)
+	if len(serviceCategories) == 0 {
+		return nil
+	}
+	fmt.Fprintln(os.Stderr, "\nVerfügbare Dienste (gleiches erstes Wort, z. B. \"Predigt A\", \"Predigt B\" → \"Predigt\"):")
+	printCategories(os.Stderr, serviceCategories, campuses)
+	value, err := askDefault("Standarddienst für export (Name oder ID, leer = keiner)", cfg.Service)
+	if err != nil {
+		return err
+	}
+	if value != "" {
+		cat, err := resolveCategory(serviceCategories, value, serviceKind)
+		if err != nil {
+			return err
+		}
+		value = cat.Name
+	}
+	cfg.Service = value
 	return nil
 }
 
