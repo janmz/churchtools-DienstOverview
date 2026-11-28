@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/janmz/dienstoverview/internal/config"
-	"github.com/janmz/dienstoverview/internal/overview"
+	"github.com/janmz/churchtools-DienstOverview/internal/config"
+	"github.com/janmz/churchtools-DienstOverview/internal/overview"
 )
 
 func TestMain(m *testing.M) {

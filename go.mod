@@ -1,4 +1,4 @@
-module github.com/janmz/dienstoverview
+module github.com/janmz/churchtools-DienstOverview
 
 go 1.25.0
 

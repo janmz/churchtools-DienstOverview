@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/janmz/dienstoverview/internal/config"
+	"github.com/janmz/churchtools-DienstOverview/internal/config"
 )
 
 func TestMain(m *testing.M) {

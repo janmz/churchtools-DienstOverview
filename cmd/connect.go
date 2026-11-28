@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/janmz/churchtools-DienstOverview/internal/config"
 	"github.com/janmz/churchtools-utilities/ctapi"
-	"github.com/janmz/dienstoverview/internal/config"
 )
 
 // loadConfig reads the config file (with CT_* overrides) and explains how

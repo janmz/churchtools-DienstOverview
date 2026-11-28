@@ -5,8 +5,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/janmz/churchtools-DienstOverview/internal/overview"
 	"github.com/janmz/churchtools-utilities/ctapi"
-	"github.com/janmz/dienstoverview/internal/overview"
 )
 
 // htmlDay groups the events of one local day.

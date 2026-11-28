@@ -3,6 +3,14 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.1.0.4] - 2026-11-28 15:23:58
+
+### Geändert
+
+- Go-Modulpfad heißt jetzt `github.com/janmz/churchtools-DienstOverview`
+  (wie das GitHub-Repository), damit Importe und `go`-Werkzeuge zum Repository
+  passen.
+
 ## [0.1.0.3] - 2026-11-28 12:18:53
 
 ### Geändert

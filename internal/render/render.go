@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/janmz/churchtools-DienstOverview/internal/overview"
 	"github.com/janmz/churchtools-utilities/csvutil"
 	"github.com/janmz/churchtools-utilities/ctapi"
 	"github.com/janmz/churchtools-utilities/textnorm"
-	"github.com/janmz/dienstoverview/internal/overview"
 )
 
 // Format is an output format.
