@@ -26,40 +26,60 @@ export interface DevProxyEnv {
     /** Username/password login when no token is given. */
     username?: string;
     password?: string;
+    /**
+     * Main (central) instance when baseUrl is a sub-instance: the password
+     * login happens there and is carried into the sub-instance via OAuth,
+     * like the browser does (and like the Go tools with main_url).
+     */
+    mainUrl?: string;
 }
 
 /** Hosts the proxy accepts for the dev server and as browser origin. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
+/** https, or http for localhost (tests, local servers). */
+function allowedScheme(url: URL): boolean {
+    return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));
+}
+
+/** Parses an instance URL (no /api, no trailing slash); throws with the variable name. */
+function parseInstanceUrl(name: string, raw: string): string {
+    let url: URL;
+    try {
+        url = new URL(raw);
+    } catch {
+        throw new Error(`${name} ungültig: "${raw}"`);
+    }
+    if (!allowedScheme(url)) {
+        throw new Error(`${name} muss https verwenden (http nur für localhost): "${raw}"`);
+    }
+    return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/api$/, '');
+}
+
 /**
  * Reads the proxy settings; null when no instance is configured or the mock
- * mode (VITE_MOCK=1) is active. Throws on an invalid VITE_BASE_URL.
+ * mode (VITE_MOCK=1) is active. Throws on an invalid VITE_BASE_URL or
+ * CT_MAIN_URL.
  */
 export function readDevProxyEnv(env: Record<string, string | undefined>): DevProxyEnv | null {
     const raw = (env.VITE_BASE_URL ?? '').trim();
     if (raw === '' || env.VITE_MOCK === '1') {
         return null;
     }
-    let url: URL;
-    try {
-        url = new URL(raw);
-    } catch {
-        throw new Error(`VITE_BASE_URL ungültig: "${raw}"`);
-    }
-    const local = LOCAL_HOSTS.has(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
-        throw new Error(`VITE_BASE_URL muss https verwenden (http nur für localhost): "${raw}"`);
-    }
     const value = (name: string) => {
         const v = env[name];
         return v !== undefined && v.trim() !== '' ? v : undefined;
     };
+    const baseUrl = parseInstanceUrl('VITE_BASE_URL', raw);
+    const main = value('CT_MAIN_URL')?.trim();
+    const mainUrl = main ? parseInstanceUrl('CT_MAIN_URL', main) : undefined;
     return {
-        baseUrl: url.origin + url.pathname.replace(/\/+$/, '').replace(/\/api$/, ''),
+        baseUrl,
         loginToken: value('CT_LOGIN_TOKEN')?.trim(),
         username: value('CT_USERNAME')?.trim(),
         // Passwords are used verbatim (spaces may be part of them).
         password: value('CT_PASSWORD'),
+        mainUrl: mainUrl && mainUrl !== baseUrl ? mainUrl : undefined,
     };
 }
 
@@ -95,10 +115,41 @@ export function rejectReason(method: string, headers: IncomingHttpHeaders): { st
 /** Minimal fetch signature, replaceable in tests. */
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Name=value pairs of Set-Cookie headers. */
+function cookiePairs(res: Response): string[] {
+    return res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0]?.trim() ?? '')
+        .filter((c) => c !== '' && !c.endsWith('='));
+}
+
+/** Small per-origin cookie store for the login (no paths, no expiry needed). */
+class CookieJar {
+    private readonly byOrigin = new Map<string, Map<string, string>>();
+
+    add(origin: string, pairs: string[]): void {
+        const jar = this.byOrigin.get(origin) ?? new Map<string, string>();
+        for (const pair of pairs) {
+            const eq = pair.indexOf('=');
+            jar.set(pair.slice(0, eq), pair.slice(eq + 1));
+        }
+        this.byOrigin.set(origin, jar);
+    }
+
+    header(origin: string): string {
+        return [...(this.byOrigin.get(origin) ?? new Map<string, string>())].map(([k, v]) => `${k}=${v}`).join('; ');
+    }
+}
+
+/** Highest number of OAuth clients probed and redirects followed (as in the Go tools). */
+const MAX_OAUTH_CLIENTS = 10;
+const MAX_OAUTH_REDIRECTS = 15;
+
 /**
  * The proxy's own ChurchTools session: a login token header, or a session
  * cookie from a username/password login (done lazily, once, and repeated
- * after a 401).
+ * after a 401). With mainUrl the password login runs at the main instance
+ * and is carried into the sub-instance via its OAuth start login.
  */
 export class DevSession {
     private cookie = '';
@@ -136,20 +187,22 @@ export class DevSession {
     }
 
     private async login(): Promise<void> {
-        const res = await this.fetchFn(`${this.env.baseUrl}/api/login`, {
+        const jar = new CookieJar();
+        const loginUrl = this.env.mainUrl ?? this.env.baseUrl;
+        const res = await this.fetchFn(`${loginUrl}/api/login`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify({ username: this.env.username, password: this.env.password }),
             redirect: 'manual',
         });
         if (!res.ok) {
-            throw new Error(`Anmeldung bei ChurchTools fehlgeschlagen (HTTP ${res.status}) – CT_USERNAME/CT_PASSWORD prüfen.`);
+            throw new Error(`Anmeldung bei ${loginUrl} fehlgeschlagen (HTTP ${res.status}) – CT_USERNAME/CT_PASSWORD prüfen.`);
         }
-        const cookie = res.headers
-            .getSetCookie()
-            .map((c) => c.split(';')[0]?.trim() ?? '')
-            .filter((c) => c !== '')
-            .join('; ');
+        jar.add(new URL(loginUrl).origin, cookiePairs(res));
+        if (this.env.mainUrl) {
+            await this.oauthIntoSubInstance(jar, this.env.mainUrl, this.env.baseUrl);
+        }
+        const cookie = jar.header(new URL(this.env.baseUrl).origin);
         // The login only counts when the session really works (with two-factor
         // authentication ChurchTools waits for a code and the session is not usable).
         const check = cookie ? await this.fetchFn(`${this.env.baseUrl}/api/whoami`, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' }) : null;
@@ -157,6 +210,52 @@ export class DevSession {
             throw new Error('Anmeldung bei ChurchTools nicht abgeschlossen (Zwei-Faktor-Anmeldung aktiv?) – dann CT_LOGIN_TOKEN verwenden.');
         }
         this.cookie = cookie;
+    }
+
+    /**
+     * Carries the main-instance session into the sub-instance: finds the
+     * sub-instance's OAuth start login (/oauthclients/<n>/startlogin, which
+     * redirects to <main>/oauth/authorize) and follows the redirect chain.
+     * Only the two instances are accepted as targets, and only via https, so
+     * session cookies never go to another host.
+     */
+    private async oauthIntoSubInstance(jar: CookieJar, mainUrl: string, subUrl: string): Promise<void> {
+        const main = new URL(mainUrl).origin;
+        const sub = new URL(subUrl).origin;
+        let next: URL | null = null;
+        for (let id = 1; id <= MAX_OAUTH_CLIENTS && !next; id++) {
+            const start = `${subUrl}/oauthclients/${id}/startlogin`;
+            const res = await this.fetchFn(start, { headers: { cookie: jar.header(sub) }, redirect: 'manual' }).catch(() => null);
+            if (!res) {
+                continue;
+            }
+            jar.add(sub, cookiePairs(res));
+            const location = res.headers.get('location');
+            if (res.status >= 300 && res.status < 400 && location) {
+                const target = new URL(location, start);
+                if (target.pathname.includes('/oauth/authorize')) {
+                    if (target.origin !== main) {
+                        throw new Error(`Die Nebeninstanz leitet die Anmeldung an ${target.origin} weiter, CT_MAIN_URL ist ${main} – CT_MAIN_URL prüfen.`);
+                    }
+                    next = target;
+                }
+            }
+        }
+        if (!next) {
+            throw new Error(`OAuth-Anmeldung der Nebeninstanz ${sub} nicht gefunden – ist VITE_BASE_URL eine Nebeninstanz von ${main}?`);
+        }
+        for (let hop = 0; next && hop < MAX_OAUTH_REDIRECTS; hop++) {
+            if (!allowedScheme(next) || (next.origin !== main && next.origin !== sub)) {
+                throw new Error(`OAuth-Weiterleitung zu ${next.origin} abgelehnt (nur Haupt- und Nebeninstanz über https erlaubt).`);
+            }
+            const res: Response = await this.fetchFn(next.href, { headers: { cookie: jar.header(next.origin) }, redirect: 'manual' });
+            jar.add(next.origin, cookiePairs(res));
+            const location = res.headers.get('location');
+            next = res.status >= 300 && res.status < 400 && location ? new URL(location, next) : null;
+        }
+        if (next) {
+            throw new Error('Zu viele OAuth-Weiterleitungen bei der Anmeldung an der Nebeninstanz.');
+        }
     }
 }
 
@@ -243,7 +342,11 @@ export async function checkConnection(env: DevProxyEnv, session: DevSession, fet
             return { ok: false, text: redirect };
         }
         if (res.status === 401) {
-            return { ok: false, text: 'ChurchTools meldet „nicht angemeldet“ (HTTP 401) – CT_LOGIN_TOKEN bzw. CT_USERNAME/CT_PASSWORD prüfen.' };
+            const hint = env.loginToken
+                ? `Der Login-Token gilt nicht für ${env.baseUrl} (Tokens gelten je Instanz; bei einer Nebeninstanz deren Token verwenden oder ` +
+                  'CT_LOGIN_TOKEN leeren und CT_USERNAME/CT_PASSWORD mit CT_MAIN_URL setzen).'
+                : 'CT_USERNAME/CT_PASSWORD prüfen.';
+            return { ok: false, text: `ChurchTools meldet „nicht angemeldet“ (HTTP 401). ${hint}` };
         }
         if (!res.ok) {
             return { ok: false, text: `ChurchTools antwortet auf /api/whoami mit HTTP ${res.status}.` };
@@ -301,9 +404,14 @@ export function churchToolsDevProxy(env: DevProxyEnv, fetchFn: FetchFn = (input,
             });
             const hasLogin = Boolean(env.loginToken || (env.username && env.password));
             const logger = server.config.logger;
-            logger.info(
-                `  DienstOverview: /api → ${env.baseUrl} (${hasLogin ? (env.loginToken ? 'Login-Token' : 'Benutzername/Passwort') : 'ohne Anmeldung'}, nur lesend)`,
-            );
+            const method = !hasLogin
+                ? 'ohne Anmeldung'
+                : env.loginToken
+                  ? 'Login-Token'
+                  : env.mainUrl
+                    ? `Benutzername/Passwort über Hauptinstanz ${env.mainUrl}`
+                    : 'Benutzername/Passwort';
+            logger.info(`  DienstOverview: /api → ${env.baseUrl} (${method}, nur lesend)`);
             if (checkOnStart) {
                 void checkConnection(env, session, fetchFn).then(({ ok, text }) => {
                     if (ok) {

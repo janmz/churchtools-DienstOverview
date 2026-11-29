@@ -96,6 +96,16 @@ an die Instanz weiter und meldet sich selbst an (`extension/dev-proxy.ts`):
   nur auf `localhost` (nicht mit `--host` starten);
 - bei aktiver Zwei-Faktor-Anmeldung `CT_LOGIN_TOKEN` verwenden.
 
+**Nebeninstanzen** (zentrale Anmeldung an einer Hauptinstanz): `VITE_BASE_URL`
+ist die Nebeninstanz, in der die Dienste liegen – also die Adresse, unter der
+die Erweiterung später läuft, nicht die Anmeldeseite. Login-Tokens gelten nur
+für die Instanz, für die sie erzeugt wurden. Ohne Token der Nebeninstanz
+`CT_USERNAME`/`CT_PASSWORD` und `CT_MAIN_URL` (Hauptinstanz) setzen: Der Proxy
+meldet sich an der Hauptinstanz an und übernimmt die Sitzung wie der Browser
+per OAuth in die Nebeninstanz (Weiterleitungen nur zwischen diesen beiden
+Adressen über https). Die Go-Kommandozeile nennt dieselben Adressen in
+`config.json` als `base_url` und `main_url`.
+
 `.env` ist von Git ausgeschlossen; sie enthält Zugangsdaten und gehört nur auf
 den eigenen Rechner.
 

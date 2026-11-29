@@ -92,6 +92,16 @@ For real data, set in `extension/.env` (template `.env.example`):
   start it with `--host`);
 - with two-factor authentication use `CT_LOGIN_TOKEN`.
 
+**Sub-instances** (central login at a main instance): `VITE_BASE_URL` is the
+sub-instance holding the services – the address where the extension will run,
+not the login page. Login tokens are valid only for the instance they were
+created for. Without a token of the sub-instance, set `CT_USERNAME`/
+`CT_PASSWORD` and `CT_MAIN_URL` (main instance): the proxy logs in at the main
+instance and carries the session into the sub-instance via OAuth, like the
+browser does (redirects only between these two addresses, via https). The Go
+command line uses the same addresses as `base_url` and `main_url` in
+`config.json`.
+
 `.env` is excluded from Git; it holds credentials and belongs on your own
 computer only.
 

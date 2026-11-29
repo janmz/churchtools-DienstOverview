@@ -3,6 +3,20 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.2.2.8] - 2026-11-29 13:28:42
+
+### Neu
+
+- Entwicklungs-Proxy für Nebeninstanzen: Mit `CT_MAIN_URL` meldet er sich mit
+  `CT_USERNAME`/`CT_PASSWORD` an der Hauptinstanz an und übernimmt die Sitzung
+  per OAuth in die Nebeninstanz aus `VITE_BASE_URL` (wie der Browser und wie
+  die Go-Werkzeuge mit `main_url`). Weiterleitungen nur zwischen den beiden
+  Instanzen über https; die Hauptinstanz-Sitzung wird nie an die Nebeninstanz
+  geschickt.
+- Bei HTTP 401 mit Login-Token weist der Proxy darauf hin, dass Tokens nur für
+  ihre eigene Instanz gelten.
+- README (DE/EN) und `.env.example`: Abschnitt zu Nebeninstanzen.
+
 ## [0.2.1.7] - 2026-11-29 13:13:55
 
 ### Behoben

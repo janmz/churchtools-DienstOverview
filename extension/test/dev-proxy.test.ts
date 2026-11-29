@@ -13,7 +13,11 @@ describe('readDevProxyEnv', () => {
             loginToken: 'tok',
             username: undefined,
             password: undefined,
+            mainUrl: undefined,
         });
+        expect(readDevProxyEnv({ VITE_BASE_URL: 'https://sub.church.tools', CT_MAIN_URL: 'https://main.church.tools/' })?.mainUrl).toBe('https://main.church.tools');
+        expect(readDevProxyEnv({ VITE_BASE_URL: 'https://sub.church.tools', CT_MAIN_URL: 'https://sub.church.tools' })?.mainUrl).toBeUndefined();
+        expect(() => readDevProxyEnv({ VITE_BASE_URL: 'https://sub.church.tools', CT_MAIN_URL: 'http://main.church.tools' })).toThrow(/CT_MAIN_URL/);
         expect(readDevProxyEnv({ VITE_BASE_URL: 'https://example.church.tools', CT_USERNAME: 'max', CT_PASSWORD: ' pw ' })?.password).toBe(' pw ');
     });
 
@@ -64,6 +68,68 @@ describe('DevSession', () => {
         await expect(session.ensure()).rejects.toThrow(/CT_LOGIN_TOKEN/);
         const denied = new DevSession(env, () => Promise.resolve(new Response('', { status: 400 })));
         await expect(denied.ensure()).rejects.toThrow(/HTTP 400/);
+    });
+
+    describe('sub-instance login via the main instance (OAuth)', () => {
+        const main = 'https://main.church.tools';
+        const sub = 'https://sub.church.tools';
+        const subEnv = { baseUrl: sub, mainUrl: main, username: 'max', password: 'pw' };
+
+        /** Fake of both instances; `authorizeTarget` lets a test redirect elsewhere. */
+        function fakeInstances(authorizeTarget = `${main}/oauth/authorize?client_id=2`) {
+            const calls: string[] = [];
+            const fetchFn = (url: string, init?: RequestInit): Promise<Response> => {
+                const cookie = new Headers(init?.headers).get('cookie') ?? '';
+                calls.push(`${init?.method ?? 'GET'} ${url} [${cookie}]`);
+                const redirect = (location: string, setCookie?: string) =>
+                    Promise.resolve(new Response(null, { status: 302, headers: setCookie ? [['location', location], ['set-cookie', setCookie]] : [['location', location]] }));
+                if (url === `${main}/api/login`) {
+                    return Promise.resolve(new Response('{}', { status: 200, headers: [['set-cookie', 'MainSession=m1; Path=/; Secure']] }));
+                }
+                if (url === `${sub}/oauthclients/1/startlogin`) {
+                    return Promise.resolve(new Response('', { status: 404 }));
+                }
+                if (url === `${sub}/oauthclients/2/startlogin`) {
+                    return redirect(authorizeTarget, 'SubState=s0; Path=/');
+                }
+                if (url.startsWith(`${main}/oauth/authorize`)) {
+                    return cookie.includes('MainSession=m1') ? redirect(`${sub}/oauth/callback?code=c`) : Promise.resolve(new Response('', { status: 401 }));
+                }
+                if (url.startsWith(`${sub}/oauth/callback`)) {
+                    return cookie.includes('SubState=s0') ? redirect(`${sub}/`, 'SubSession=s1; Path=/; HttpOnly') : Promise.resolve(new Response('', { status: 400 }));
+                }
+                if (url === `${sub}/`) {
+                    return Promise.resolve(new Response('<html></html>', { status: 200 }));
+                }
+                if (url === `${sub}/api/whoami`) {
+                    return Promise.resolve(new Response('{}', { status: cookie.includes('SubSession=s1') ? 200 : 401 }));
+                }
+                return Promise.resolve(new Response('', { status: 404 }));
+            };
+            return { calls, fetchFn };
+        }
+
+        it('logs in at the main instance and carries the session into the sub-instance', async () => {
+            const { calls, fetchFn } = fakeInstances();
+            const session = new DevSession(subEnv, fetchFn);
+            await session.ensure();
+            expect(session.authHeaders()).toEqual({ cookie: 'SubState=s0; SubSession=s1' });
+            // The main-instance session cookie never goes to the sub-instance.
+            expect(calls.filter((c) => c.includes(sub) && c.includes('MainSession'))).toEqual([]);
+            expect(calls[0]).toBe(`POST ${main}/api/login []`);
+        });
+
+        it('refuses an authorize step at another host than CT_MAIN_URL', async () => {
+            const { calls, fetchFn } = fakeInstances('https://other.church.tools/oauth/authorize');
+            await expect(new DevSession(subEnv, fetchFn).ensure()).rejects.toThrow(/CT_MAIN_URL prüfen/);
+            expect(calls.some((c) => c.includes('other.church.tools'))).toBe(false);
+        });
+
+        it('explains when the instance has no OAuth start login', async () => {
+            const fetchFn = (url: string) =>
+                Promise.resolve(url.endsWith('/api/login') ? new Response('{}', { status: 200, headers: [['set-cookie', 'MainSession=m1']] }) : new Response('', { status: 404 }));
+            await expect(new DevSession(subEnv, fetchFn).ensure()).rejects.toThrow(/Nebeninstanz von https:\/\/main\.church\.tools/);
+        });
     });
 
     it('uses the login token without any login request', async () => {
