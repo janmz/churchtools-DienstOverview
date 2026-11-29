@@ -18,8 +18,10 @@ cd extension && npm test           # Vitest
 - `extension/test`: Übersichtsregeln (Dienstgruppen und Dienste), HTML-Ausgabe
   und Maskierung, Version aus `version.go`; Entwicklungs-Proxy einzeln und als
   Durchlauf über einen echten Vite-Server gegen einen ChurchTools-Nachbau
-  (Token-Header, keine Browser-Cookies/-Herkunft, nur GET, fremde Seiten
-  abgewiesen).
+  (Token-Header, keine Browser-Cookies/-Herkunft, fremde Seiten
+  abgewiesen; Schreibzugriffe nur von der eigenen Seite); Einteilen
+  (`planning.test.ts`: Rückfrage bei belegtem Platz, Ablagepunkte, graue
+  Personen mit Hinweis).
 
 ## Manuelle Abnahme
 
@@ -28,6 +30,8 @@ cd extension && npm test           # Vitest
    waagerechtes Scrollen).
 2. `npm run dev` mit `extension/.env` (eigenes Konto, siehe README): echte Daten
    ohne Installation; Auswahl nach Dienstgruppe und nach Dienst prüfen.
+   Einteilen zuerst mit `VITE_MOCK=1` prüfen (Ziehen, Antippen, Rückfrage) –
+   mit echten Daten ändert es die Produktivdaten und verschickt Anfragen.
 3. Gegen eine Testinstanz: `dienstoverview setup init`, `setup test`,
    `list categories`, `export -k <Kategorie> -o test.html`; offene Positionen mit
    der Dienstplanung in ChurchTools vergleichen.

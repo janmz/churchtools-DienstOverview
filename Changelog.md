@@ -3,6 +3,34 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.3.0.9] - 2026-11-29 13:51:28
+
+### Neu
+
+- Erweiterung: Dienste einteilen. Der Bildschirm ist geteilt: oben Kalender
+  oder Liste, darunter links der gewählte Termin mit allen Diensten und
+  Plätzen, rechts die möglichen Personen des gewählten Dienstes (laut
+  ChurchTools). Abwesende Personen werden nicht angeboten; wer am selben Tag
+  schon einen Dienst hat, erscheint grau mit dem Hinweis „Macht schon … am
+  selben Tag“.
+- Person auf einen Platz ziehen (oder antippen und dann den Platz wählen):
+  Sie wird eingetragen und angefragt (noch nicht zugesagt); ChurchTools
+  verschickt die Anfrage. Ist der Platz schon belegt (angefragt oder
+  zugesagt), wird vorher nachgefragt, ob ersetzt werden soll.
+- Auf Smartphones springt die Ansicht nach „Planen“ zum Planungsbereich.
+- Beispieldaten (`VITE_MOCK`) unterstützen das Einteilen (im Speicher).
+
+### Geändert
+
+- Entwicklungs-Proxy: leitet jetzt auch Schreibzugriffe weiter – mit deutlicher
+  Warnung im Terminal und in der Ansicht, dass die Produktivdaten geändert
+  werden. Weiterhin nur Anfragen der eigenen Seite (Schreibzugriffe brauchen
+  Origin/Sec-Fetch-Site), nur localhost.
+- Fehlermeldungen zeigen die Meldung von ChurchTools; bei 403 beim Einteilen
+  der Hinweis auf fehlende Planungsrechte.
+- Beispieldaten: eindeutige Einträge je Dienst und Platz, feste Personen-IDs.
+- README, SECURITY (DE/EN): Einteilen, Schreibzugriffe; unterstützte Version 0.3.x.
+
 ## [0.2.2.8] - 2026-11-29 13:28:42
 
 ### Neu

@@ -56,7 +56,11 @@ describe('buildOverview', () => {
         expect(campusA!.services.map((s) => s.name)).toEqual(['Licht', 'Ton']);
         expect(campusA!.counts).toEqual({ open: 0, requested: 1, confirmed: 1 });
         expect(campusA!.campus).toEqual({ id: 1, name: 'Standort A', short: 'A' });
-        expect(campusU!.services[0]!.slots).toEqual([{ state: 'confirmed', name: '' }, { state: 'open', name: '' }]);
+        // Hidden names stay hidden; record and person IDs are kept for planning.
+        expect(campusU!.services[0]!.slots).toEqual([
+            { state: 'confirmed', name: '', requestId: 0, personId: 8 },
+            { state: 'open', name: '', requestId: 0, personId: 0 },
+        ]);
         expect(totals(result)).toEqual({ open: 1, requested: 1, confirmed: 2 });
     });
 
@@ -109,7 +113,7 @@ describe('describeLoadError', () => {
 
 describe('view', () => {
     const result = buildOverview(events, master, technik);
-    const state: ViewState = { categoryKey: technik.key, month: new Date(2026, 11, 1), view: 'month', onlyOpen: false, hiddenCampusIds: [2], selectedDay: '2026-12-06' };
+    const state: ViewState = { categoryKey: technik.key, month: new Date(2026, 11, 1), view: 'month', onlyOpen: false, hiddenCampusIds: [2], selectedDay: '2026-12-06', selectedEventId: null };
 
     it('escapes names and marks open slots', () => {
         const html = renderEvent(result[1]!, 'https://x.church.tools/');

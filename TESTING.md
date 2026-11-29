@@ -18,7 +18,9 @@ cd extension && npm test           # Vitest
 - `extension/test`: overview rules (service groups and services), HTML
   rendering and escaping, version read from `version.go`; dev proxy as units
   and end to end through a real Vite server against a ChurchTools mock (token
-  header, no browser cookies/origin, GET only, other pages refused).
+  header, no browser cookies/origin, other pages refused, writes only from the
+  dev page); assigning (`planning.test.ts`: question for taken slots, drop
+  targets, grey persons with hint).
 
 ## Manual acceptance
 
@@ -26,6 +28,8 @@ cd extension && npm test           # Vitest
    desktop width and at 375 px (all buttons reachable, no horizontal scrolling).
 2. `npm run dev` with `extension/.env` (own account, see README): real data
    without installing; check selection by service group and by service.
+   Try assigning with `VITE_MOCK=1` first (drag, tap, question) – with real
+   data it changes production data and sends requests.
 3. Against a test instance: `dienstoverview setup init`, `setup test`,
    `list categories`, `export -k <category> -o test.html`; compare open
    positions with ChurchTools service planning.

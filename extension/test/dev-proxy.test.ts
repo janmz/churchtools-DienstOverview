@@ -29,10 +29,14 @@ describe('readDevProxyEnv', () => {
 });
 
 describe('rejectReason', () => {
-    it('allows reads from the dev server only', () => {
+    it('allows requests from the dev server only; writes need proof of origin', () => {
         expect(rejectReason('GET', { 'sec-fetch-site': 'same-origin' })).toBeNull();
         expect(rejectReason('GET', {})).toBeNull();
-        expect(rejectReason('POST', {})?.status).toBe(405);
+        expect(rejectReason('PUT', { 'sec-fetch-site': 'same-origin', origin: 'http://localhost:5173' })).toBeNull();
+        expect(rejectReason('PUT', { origin: 'http://127.0.0.1:5174' })).toBeNull();
+        expect(rejectReason('PUT', {})?.status).toBe(403);
+        expect(rejectReason('PUT', { 'sec-fetch-site': 'none' })?.status).toBe(403);
+        expect(rejectReason('POST', { 'sec-fetch-site': 'same-site', origin: 'http://localhost:5173' })?.status).toBe(403);
         expect(rejectReason('GET', { 'sec-fetch-site': 'cross-site' })?.status).toBe(403);
         expect(rejectReason('GET', { origin: 'https://evil.example' })?.status).toBe(403);
         expect(rejectReason('GET', { origin: 'http://localhost:5173' })).toBeNull();
@@ -178,9 +182,13 @@ describe('dev proxy end to end', () => {
                 res.end('<html>moved</html>');
                 return;
             }
-            res.setHeader('set-cookie', 'ChurchTools_x=secret; Path=/');
-            res.setHeader('content-type', 'application/json');
-            res.end(JSON.stringify({ data: { path: req.url } }));
+            let body = '';
+            req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+            req.on('end', () => {
+                res.setHeader('set-cookie', 'ChurchTools_x=secret; Path=/');
+                res.setHeader('content-type', 'application/json');
+                res.end(JSON.stringify({ data: { path: req.url, method: req.method, body } }));
+            });
         });
         await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
         const target = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
@@ -206,7 +214,7 @@ describe('dev proxy end to end', () => {
             headers: { cookie: 'local=1', authorization: 'Basic x', origin: devUrl, referer: `${devUrl}/ccm/dienstoverview/` },
         });
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ data: { path: '/api/servicegroups?limit=5' } });
+        expect(await res.json()).toEqual({ data: { path: '/api/servicegroups?limit=5', method: 'GET', body: '' } });
         expect(res.headers.get('set-cookie')).toBeNull();
         const headers = seen.at(-1)!;
         expect(headers.authorization).toBe('Login tok');
@@ -222,9 +230,22 @@ describe('dev proxy end to end', () => {
         expect(await res.text()).toMatch(/leitet API-Anfragen weiter \(HTTP 302 → https:\/\/find\.church\.tools\).*VITE_BASE_URL/);
     });
 
-    it('refuses writes and requests from other web pages', async () => {
+    it('forwards writes of the dev page with method and body', async () => {
+        const res = await fetch(`${devUrl}/api/events/7/servicerequests/55`, {
+            method: 'PUT',
+            headers: { origin: devUrl, 'content-type': 'application/json' },
+            body: JSON.stringify({ personId: 3, isAccepted: false }),
+        });
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ data: { path: '/api/events/7/servicerequests/55', method: 'PUT', body: '{"personId":3,"isAccepted":false}' } });
+        expect(seen.at(-1)?.authorization).toBe('Login tok');
+        expect(seen.at(-1)?.origin).toBeUndefined();
+    });
+
+    it('refuses writes without origin and requests from other web pages', async () => {
         const before = seen.length;
-        expect((await fetch(`${devUrl}/api/persons/1`, { method: 'PATCH', body: '{}' })).status).toBe(405);
+        expect((await fetch(`${devUrl}/api/persons/1`, { method: 'PATCH', body: '{}' })).status).toBe(403);
+        expect((await fetch(`${devUrl}/api/persons/1`, { method: 'PATCH', body: '{}', headers: { origin: 'https://evil.example' } })).status).toBe(403);
         expect((await fetch(`${devUrl}/api/whoami`, { headers: { origin: 'https://evil.example' } })).status).toBe(403);
         expect(seen.length).toBe(before);
     });

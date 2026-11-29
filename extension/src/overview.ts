@@ -8,6 +8,7 @@ import {
     campusResolver,
     categoryServiceIds,
     displayName,
+    domainId,
     slotDisplayName,
     slotState,
     type Calendar,
@@ -24,6 +25,10 @@ export interface Slot {
     state: SlotState;
     /** Person or free-text name; empty for open slots or hidden names. */
     name: string;
+    /** Assignment record in ChurchTools (target of an assignment). */
+    requestId: number;
+    /** Assigned person (0: open slot or free-text name). */
+    personId: number;
 }
 
 export interface ServiceSlots {
@@ -105,7 +110,7 @@ export function buildOverview(events: CtEvent[], master: MasterData, category: S
                 byService.set(service.id, entry);
             }
             const showName = state !== 'open' && !service.hidePersonName;
-            entry.slots.push({ state, name: showName ? slotDisplayName(record) : '' });
+            entry.slots.push({ state, name: showName ? slotDisplayName(record) : '', requestId: record.id, personId: domainId(record.person) });
             counts[state]++;
         }
         if (byService.size === 0 || (options.onlyOpen && counts.open === 0)) {

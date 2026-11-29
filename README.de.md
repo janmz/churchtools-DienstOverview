@@ -69,6 +69,25 @@ Terminname führt in die Dienstplanung von ChurchTools. Auf schmalen Bildschirme
 (Smartphone) ist die Listenansicht voreingestellt. Die Auswahl wird im Browser
 gespeichert (nur Einstellungen, keine Personendaten).
 
+**Dienste einteilen:** Der Bildschirm ist geteilt – oben Kalender oder Liste,
+darunter links der gewählte Termin, rechts die möglichen Personen.
+
+1. Termin anklicken (oder „Planen“): unten links erscheinen seine Dienste und
+   Plätze.
+2. Dienst oder Platz anklicken: rechts erscheinen die Personen, die ChurchTools
+   für diesen Dienst vorschlägt (Mitglieder der mit dem Dienst verbundenen
+   Gruppen). Wer zum Termin abwesend gemeldet ist, fehlt; wer am selben Tag
+   schon einen Dienst hat, ist grau („Macht schon … am selben Tag“).
+3. Person auf einen Platz ziehen – oder antippen und dann den Platz wählen
+   (Smartphone, Tastatur). Die Person wird **angefragt** (noch nicht
+   zugesagt); ChurchTools verschickt die Anfrage wie gewohnt.
+4. Ist der Platz schon belegt (angefragt oder zugesagt), fragt DienstOverview
+   vorher, ob die Person wirklich ersetzt werden soll.
+
+Dafür braucht das Konto Rechte zum Planen des Dienstes; ohne sie meldet
+ChurchTools „Keine Berechtigung“ und ChurchTools schlägt nur die eigene Person
+vor.
+
 ### Testen ohne Installation (Entwicklung)
 
 Die Erweiterung läuft auch lokal im Browser, ohne Upload nach ChurchTools und
@@ -91,9 +110,13 @@ an die Instanz weiter und meldet sich selbst an (`extension/dev-proxy.ts`):
 - die Zugangsdaten bleiben im Node-Prozess: `CT_*` sind bewusst keine
   `VITE_*`-Variablen (die würden ins Bundle geschrieben), und der Proxy gibt
   keine ChurchTools-Cookies an den Browser weiter;
-- weitergeleitet werden nur lesende Anfragen (GET) von der eigenen Seite;
-  Anfragen anderer Webseiten und Schreibzugriffe lehnt der Proxy ab; er läuft
-  nur auf `localhost` (nicht mit `--host` starten);
+- **Achtung:** Auch Schreibzugriffe werden weitergeleitet – Einteilungen im
+  Entwicklungsmodus ändern die **Produktivdaten** und lösen echte Anfragen an
+  Personen aus (Hinweis im Terminal und oben in der Ansicht);
+- weitergeleitet wird nur, was von der eigenen Seite kommt: Anfragen anderer
+  Webseiten lehnt der Proxy ab, Schreibzugriffe brauchen den Nachweis der
+  Herkunft (Origin/Sec-Fetch-Site); er läuft nur auf `localhost` (nicht mit
+  `--host` starten);
 - bei aktiver Zwei-Faktor-Anmeldung `CT_LOGIN_TOKEN` verwenden.
 
 **Nebeninstanzen** (zentrale Anmeldung an einer Hauptinstanz): `VITE_BASE_URL`
@@ -148,9 +171,9 @@ Umgebungsvariablen `CT_BASE_URL`, `CT_MAIN_URL`, `CT_LOGIN_TOKEN`,
 `CT_USERNAME`, `CT_PASSWORD`, `CT_TIMEZONE` überschreiben die Datei (werden nie
 gespeichert).
 
-DienstOverview **liest nur**. Anders als die anderen Tools tritt es keinen
-Gruppen bei, um Rechte zu bekommen – es zeigt genau, was der konfigurierte
-Benutzer sehen darf. Benötigt werden Leserechte für die Dienstplanung
+Die Kommandozeile **liest nur** (Einteilen geht nur in der Erweiterung). Anders
+als die anderen Tools tritt sie keinen Gruppen bei, um Rechte zu bekommen – sie
+zeigt genau, was der konfigurierte Benutzer sehen darf. Benötigt werden Leserechte für die Dienstplanung
 (Dienstgruppen, Dienste, Termine) und idealerweise für die Kalender.
 
 ## Datenschutz

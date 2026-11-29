@@ -4,7 +4,8 @@
 
 | Version | Unterstützt |
 | --- | --- |
-| 0.1.x | ja |
+| 0.3.x | ja |
+| < 0.3 | nein |
 
 ## Schwachstellen melden
 
@@ -16,6 +17,12 @@ Sicherheitsprobleme bitte vertraulich an den Maintainer melden, keine
 - Die Erweiterung hat keine eigenen Zugangsdaten: Sie läuft in ChurchTools mit
   Sitzung und Rechten der angemeldeten Person. Alle Werte aus ChurchTools werden
   vor der Ausgabe HTML-maskiert.
+- Die Erweiterung schreibt genau eine Art von Änderung: Einteilen einer Person
+  in einen Dienstplatz (`PUT /events/{id}/servicerequests/{id}`, mit
+  CSRF-Token). Ob das erlaubt ist, entscheidet ChurchTools anhand der Rechte.
+- Der Entwicklungs-Proxy (`npm run dev`) leitet nur Anfragen der eigenen Seite
+  weiter, läuft nur auf localhost und hält die Zugangsdaten im Node-Prozess;
+  Schreibzugriffe über ihn ändern die Produktivdaten.
 - Die Kommandozeile liest nur. Zugangsdaten in `config.json` werden
   maschinengebunden verschlüsselt (`janmz/sconfig`); Datei und Exporte sind nur
   für den eigenen Benutzer lesbar. Nur https (http nur für localhost).

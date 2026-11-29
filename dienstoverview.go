@@ -11,13 +11,14 @@ package main
  *     z. B. für Aushänge, E-Mails oder geplante Aufgaben.
  * Gemeinsamer Code liegt in ../utilities (github.com/janmz/churchtools-utilities).
  *
- * Version: 0.2.2.8 (in version.go zu ändern)
+ * Version: 0.3.0.9 (in version.go zu ändern)
  *
  * Author: Jan Neuhaus, VAYA Consulting, https://vaya-consulting.de/development
  *
  * Repository: https://github.com/janmz/churchtools-DienstOverview
  *
  * ChangeLog:
+ *  29.11.26	0.3.0	Feature: Dienste einteilen (geteilter Bildschirm, Personen per Drag & Drop anfragen)
  *  29.11.26	0.2.2	Feature: Entwicklungs-Proxy mit Anmeldung an Nebeninstanzen über die Hauptinstanz (OAuth)
  *  29.11.26	0.2.1	Fix: verständliche Ladefehler, Proxy meldet falsche Instanz-Adresse
  *  29.11.26	0.2.1	Feature: Entwicklungs-Proxy, Erweiterung mit echten Daten ohne Installation/Admin testen

@@ -12,8 +12,10 @@ import {
     monthGrid,
     startOfDay,
     type CampusRef,
+    type CandidateEntry,
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
+import { busyTooltip } from './assign';
 import { eventUrl, totals, type Counts, type EventOverview, type Slot } from './overview';
 
 export type ViewMode = 'month' | 'list';
@@ -28,6 +30,8 @@ export interface ViewState {
     hiddenCampusIds: number[];
     /** Selected day (YYYY-MM-DD) in the month view, or null. */
     selectedDay: string | null;
+    /** Event shown in the detail pane (planning), or null. */
+    selectedEventId: number | null;
 }
 
 const STATE_LABEL: Record<Slot['state'], string> = { open: 'offen', requested: 'angefragt', confirmed: 'zugesagt' };
@@ -46,24 +50,29 @@ function countBadges(counts: Counts, withZero = false): string {
     return parts.join('');
 }
 
-/** One event with all its service slots. */
-export function renderEvent(ev: EventOverview, baseUrl: string): string {
+/**
+ * One event with all its service slots. Clicking it (or its "Planen"
+ * button) selects it for the detail pane; the name links into ChurchTools.
+ */
+export function renderEvent(ev: EventOverview, baseUrl: string, selectedEventId: number | null = null): string {
+    const selected = ev.eventId === selectedEventId;
     const services = ev.services
         .map((svc) => `<div class="dov-svc"><span class="dov-svc-name">${escapeHtml(svc.name)}</span><span class="dov-slots">${svc.slots.map(slotChip).join('')}</span></div>`)
         .join('');
-    return `<article class="dov-event${ev.counts.open ? ' dov-has-open' : ''}">
+    return `<article class="dov-event${ev.counts.open ? ' dov-has-open' : ''}${selected ? ' dov-event-selected' : ''}" data-action="select-event" data-event="${ev.eventId}">
 <header class="dov-event-head">
 <span class="dov-time">${escapeHtml(formatTime(ev.start))}</span>
-<a class="dov-event-name" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_top">${escapeHtml(ev.name)}</a>
+<a class="dov-event-name" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_top" data-action="open-link">${escapeHtml(ev.name)}</a>
 <span class="dov-campus" title="${escapeHtml(ev.campus.name)}">${escapeHtml(ev.campus.short)}</span>
 ${countBadges(ev.counts)}
+<button type="button" class="dov-plan" data-action="select-event" data-event="${ev.eventId}" aria-pressed="${selected}">Planen</button>
 </header>
 ${services}
 </article>`;
 }
 
 /** Events grouped by local day. */
-export function renderList(events: EventOverview[], baseUrl: string, emptyText: string): string {
+export function renderList(events: EventOverview[], baseUrl: string, emptyText: string, selectedEventId: number | null = null): string {
     if (events.length === 0) {
         return `<p class="dov-empty">${escapeHtml(emptyText)}</p>`;
     }
@@ -73,7 +82,7 @@ export function renderList(events: EventOverview[], baseUrl: string, emptyText: 
         days.set(key, [...(days.get(key) ?? []), ev]);
     }
     return [...days.values()]
-        .map((list) => `<section class="dov-day"><h3>${escapeHtml(formatDayLong(list[0]!.start))}</h3>${list.map((ev) => renderEvent(ev, baseUrl)).join('')}</section>`)
+        .map((list) => `<section class="dov-day"><h3>${escapeHtml(formatDayLong(list[0]!.start))}</h3>${list.map((ev) => renderEvent(ev, baseUrl, selectedEventId)).join('')}</section>`)
         .join('');
 }
 
@@ -111,7 +120,7 @@ export function renderMonth(state: ViewState, events: EventOverview[], baseUrl: 
         .join('');
     const selected = state.selectedDay ? byDay.get(state.selectedDay) ?? [] : [];
     const detail = state.selectedDay
-        ? `<div class="dov-detail" aria-live="polite">${renderList(selected, baseUrl, 'An diesem Tag keine Termine mit Diensten dieser Auswahl.')}</div>`
+        ? `<div class="dov-detail" aria-live="polite">${renderList(selected, baseUrl, 'An diesem Tag keine Termine mit Diensten dieser Auswahl.', state.selectedEventId)}</div>`
         : `<p class="dov-hint">Tag anklicken, um die Dienste im Detail zu sehen.</p>`;
     return `<div class="dov-grid" role="grid">${head}${cells}</div>${detail}`;
 }
@@ -172,14 +181,17 @@ export interface LoadErrorText {
  * response at all means network trouble or a redirect to another address.
  * `dev` adds hints for `npm run dev` (extension/.env).
  */
-export function describeLoadError(error: unknown, dev: boolean): LoadErrorText {
+export function describeLoadError(error: unknown, dev: boolean, writing = false): LoadErrorText {
     const err = (typeof error === 'object' && error !== null ? error : {}) as {
         message?: unknown;
         status?: unknown;
         response?: { status?: unknown; data?: unknown };
     };
     const status = typeof err.response?.status === 'number' ? err.response.status : typeof err.status === 'number' ? err.status : 0;
-    const body = typeof err.response?.data === 'string' ? err.response.data.trim().slice(0, 300) : '';
+    const data = err.response?.data as { translatedMessage?: unknown; message?: unknown } | string | undefined;
+    // Proxy messages are plain text; ChurchTools answers with JSON.
+    const rawBody = typeof data === 'string' ? data : typeof data?.translatedMessage === 'string' ? data.translatedMessage : typeof data?.message === 'string' ? data.message : '';
+    const body = rawBody.trim().slice(0, 300);
     const original = typeof err.message === 'string' ? err.message : String(error);
     if (status === 0) {
         return {
@@ -198,10 +210,110 @@ export function describeLoadError(error: unknown, dev: boolean): LoadErrorText {
     if (status === 403) {
         return {
             message: 'Keine Berechtigung (HTTP 403).',
-            hint: 'Für diese Ansicht sind Leserechte in der Dienstplanung nötig. Bitte bei der ChurchTools-Administration nachfragen.',
+            hint: writing
+                ? 'Für das Einteilen sind Rechte zum Planen dieses Dienstes nötig. Bitte bei der ChurchTools-Administration nachfragen.'
+                : 'Für diese Ansicht sind Leserechte in der Dienstplanung nötig. Bitte bei der ChurchTools-Administration nachfragen.',
         };
     }
     return { message: body || `${original} (HTTP ${status}).`, hint: 'Erneut versuchen; besteht der Fehler weiter, die Meldung an die Administration weitergeben.' };
+}
+
+/** Short message in the detail pane (result of an assignment). */
+export interface StatusMessage {
+    kind: 'info' | 'busy' | 'error';
+    text: string;
+}
+
+/** Options of the detail pane. */
+export interface DetailOptions {
+    baseUrl: string;
+    /** Service whose candidates are shown on the right (drop targets). */
+    selectedServiceId: number | null;
+    /** Candidate picked by click/tap (alternative to dragging). */
+    pickedPersonId: number | null;
+    status: StatusMessage | null;
+}
+
+/** "Gottesdienst, So 06.12.2026 10:00" – used in questions and messages. */
+export function eventLabel(ev: EventOverview): string {
+    return `${ev.name}, ${formatDayLong(ev.start)} ${formatTime(ev.start)}`;
+}
+
+/**
+ * Detail pane of the selected event: every service with its slots. Slots
+ * are drop targets (and click targets after picking a person); the slots of
+ * the selected service are highlighted.
+ */
+export function renderEventDetail(ev: EventOverview | null, opts: DetailOptions): string {
+    if (!ev) {
+        return '<p class="dov-hint">Termin in der Liste oder im Kalender anklicken (oder „Planen“), um ihn hier zu planen.</p>';
+    }
+    const services = ev.services
+        .map((svc) => {
+            const active = svc.serviceId === opts.selectedServiceId;
+            const slots = svc.slots
+                .map((slot) => {
+                    const text = slot.state === 'open' ? 'OFFEN' : slot.name || 'besetzt';
+                    const action = opts.pickedPersonId && active ? ' – hier einteilen' : '';
+                    const title = `${slot.state === 'open' ? 'Offene Position' : `${slot.name || 'besetzt'} – ${STATE_LABEL[slot.state]}`}${action}`;
+                    return `<button type="button" class="dov-slot dov-${slot.state} dov-drop${active ? ' dov-drop-active' : ''}" data-action="slot" data-service="${svc.serviceId}" data-request="${slot.requestId}" title="${escapeHtml(title)}">${escapeHtml(text)}</button>`;
+                })
+                .join('');
+            return `<div class="dov-dsvc${active ? ' dov-dsvc-selected' : ''}">
+<button type="button" class="dov-dsvc-name" data-action="select-service" data-service="${svc.serviceId}" aria-pressed="${active}">${escapeHtml(svc.name)}</button>
+<span class="dov-slots">${slots}</span></div>`;
+        })
+        .join('');
+    const status = opts.status ? `<p class="dov-status dov-status-${opts.status.kind}" role="status">${escapeHtml(opts.status.text)}</p>` : '<p class="dov-status" role="status"></p>';
+    return `<header class="dov-detail-head">
+<span class="dov-time">${escapeHtml(formatDayLong(ev.start))}, ${escapeHtml(formatTime(ev.start))}–${escapeHtml(formatTime(ev.end))}</span>
+<a class="dov-event-name" href="${escapeHtml(eventUrl(opts.baseUrl, ev.eventId))}" target="_top">${escapeHtml(ev.name)}</a>
+<span class="dov-campus" title="${escapeHtml(ev.campus.name)}">${escapeHtml(ev.campus.short)}</span>
+</header>
+${status}
+<div class="dov-dsvcs">${services || '<p class="dov-empty">Keine Dienste dieser Auswahl in diesem Termin.</p>'}</div>`;
+}
+
+/** What the candidate pane shows. */
+export type CandidatePane =
+    | { state: 'none' }
+    | { state: 'loading'; serviceName: string }
+    | { state: 'error'; serviceName: string; message: string }
+    | { state: 'ready'; serviceName: string; entries: CandidateEntry[]; pickedPersonId: number | null };
+
+/**
+ * Persons who could do the selected service (absent persons are already
+ * left out). Busy persons are grey with the tooltip "Macht schon … am
+ * selben Tag". Entries can be dragged onto a slot or picked by click.
+ */
+export function renderCandidates(pane: CandidatePane): string {
+    if (pane.state === 'none') {
+        return '<p class="dov-hint">Im Termin einen Dienst oder Platz anklicken, um die möglichen Personen zu sehen.</p>';
+    }
+    const head = `<h3 class="dov-cands-head">Mögliche Personen: ${escapeHtml(pane.serviceName)}</h3>`;
+    if (pane.state === 'loading') {
+        return `${head}<p class="dov-empty">Lade mögliche Personen …</p>`;
+    }
+    if (pane.state === 'error') {
+        return `${head}<div class="dov-error" role="alert">${escapeHtml(pane.message)}</div>`;
+    }
+    if (pane.entries.length === 0) {
+        return `${head}<p class="dov-empty">Keine Person verfügbar (abwesend, oder keine Gruppe mit diesem Dienst verbunden).</p>`;
+    }
+    const items = pane.entries
+        .map((entry) => {
+            const picked = entry.personId === pane.pickedPersonId;
+            const tooltip = busyTooltip(entry.busyWith);
+            const classes = ['dov-cand', entry.busyWith.length ? 'dov-busy' : '', picked ? 'dov-picked' : ''].filter(Boolean).join(' ');
+            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${entry.personId}" aria-pressed="${picked}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>${escapeHtml(entry.name)}</button></li>`;
+        })
+        .join('');
+    return `${head}<p class="dov-hint">Auf einen Platz ziehen – oder antippen und dann den Platz wählen. Die Person wird angefragt.</p><ul class="dov-cands">${items}</ul>`;
+}
+
+/** Warning shown in `npm run dev`: assignments change the real instance. */
+export function renderDevWarning(instanceUrl: string): string {
+    return `<p class="dov-devwarn" role="note"><strong>Entwicklungsmodus:</strong> Einteilungen werden direkt in ${escapeHtml(instanceUrl)} gespeichert (Produktivdaten), und ChurchTools verschickt echte Anfragen.</p>`;
 }
 
 /** Legend explaining the colours. */

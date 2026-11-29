@@ -4,7 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x | yes |
+| 0.3.x | yes |
+| < 0.3 | no |
 
 ## Reporting a vulnerability
 
@@ -16,6 +17,12 @@ open public issues for credential leaks or exploit details.
 - The extension has no credentials of its own: it runs inside ChurchTools with
   the session and permissions of the logged-in user. All values from
   ChurchTools are HTML-escaped before rendering.
+- The extension writes exactly one kind of change: assigning a person to a
+  service slot (`PUT /events/{id}/servicerequests/{id}`, with CSRF token).
+  ChurchTools decides by its permissions whether this is allowed.
+- The dev proxy (`npm run dev`) only forwards requests of the dev page, runs on
+  localhost only and keeps credentials in the Node process; writes through it
+  change production data.
 - The CLI only reads data. Credentials in `config.json` are encrypted
   machine-bound (`janmz/sconfig`); the file and all exports are restricted to
   the current user. Only https is accepted (http only for localhost).

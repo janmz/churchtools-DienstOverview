@@ -65,6 +65,23 @@ all its services; the event name opens ChurchTools service planning. Narrow
 screens (phones) start in list view. The selection is stored in the browser
 (settings only, no personal data).
 
+**Assigning services:** the screen is split – calendar or list on top, below
+the selected event (left) and the possible persons (right).
+
+1. Click an event (or "Planen"): its services and slots appear bottom left.
+2. Click a service or slot: on the right appear the persons ChurchTools
+   suggests for this service (members of the groups connected to it). Persons
+   absent at the event are left out; persons who already serve that day are
+   grey ("Macht schon … am selben Tag").
+3. Drag a person onto a slot – or tap it and then the slot (phones,
+   keyboard). The person is **requested** (not yet confirmed); ChurchTools
+   sends the request as usual.
+4. If the slot is already taken (requested or confirmed), DienstOverview asks
+   whether the person really should be replaced.
+
+This needs the right to plan the service; without it ChurchTools answers
+"forbidden" and only suggests the user themselves.
+
 ### Testing without installing (development)
 
 The extension also runs locally in the browser, without uploading it to
@@ -87,9 +104,12 @@ For real data, set in `extension/.env` (template `.env.example`):
 - credentials stay in the Node process: `CT_*` are deliberately no `VITE_*`
   variables (those are inlined into the bundle), and the proxy never passes
   ChurchTools cookies to the browser;
-- only reading requests (GET) from the dev page are forwarded; requests from
-  other web pages and writes are refused; it runs on `localhost` only (do not
-  start it with `--host`);
+- **Attention:** writes are forwarded too – assignments in development change
+  the **production data** and send real requests to persons (warning in the
+  terminal and at the top of the view);
+- only requests of the dev page are forwarded: requests from other web pages
+  are refused, writes need proof of origin (Origin/Sec-Fetch-Site); it runs on
+  `localhost` only (do not start it with `--host`);
 - with two-factor authentication use `CT_LOGIN_TOKEN`.
 
 **Sub-instances** (central login at a main instance): `VITE_BASE_URL` is the
@@ -143,8 +163,9 @@ file is restricted to the current user. `CT_BASE_URL`, `CT_MAIN_URL`,
 `CT_LOGIN_TOKEN`, `CT_USERNAME`, `CT_PASSWORD`, `CT_TIMEZONE` override the file
 and are never saved.
 
-DienstOverview **only reads**. Unlike the other tools it never joins groups to
-obtain permissions; it shows exactly what the configured user may see. It needs
+The command line **only reads** (assigning is done in the extension). Unlike
+the other tools it never joins groups to obtain permissions; it shows exactly
+what the configured user may see. It needs
 read access to service planning (service groups, services, events) and ideally
 to calendars.
 

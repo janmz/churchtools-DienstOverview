@@ -84,9 +84,69 @@
 .dov-error button { margin-top: 8px; display: block; }
 .dov-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--dov-muted); margin-top: 16px; font-size: .85rem; }
 
+/* Split screen: overview on top, below the selected event (left) and the
+   possible persons (right). Each pane scrolls on its own. */
+.dov-split { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; height: calc(100vh - 90px); height: calc(100dvh - 90px); min-height: 520px; }
+.dov-pane { min-width: 0; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.dov-top { padding-right: 4px; }
+.dov-bottom { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; min-height: 0; border-top: 3px solid var(--dov-line); padding-top: 8px; }
+.dov-details, .dov-candidates { border: 1px solid var(--dov-line); border-radius: 6px; padding: 8px 10px; background: #fff; }
+.dov-devwarn { border: 2px solid var(--dov-req); background: var(--dov-req-bg); color: var(--dov-req); border-radius: 6px; padding: 6px 10px; margin: 0 0 8px; }
+
+/* Selectable events */
+.dov-event[data-action="select-event"] { cursor: pointer; }
+.dov-event-selected { outline: 3px solid var(--dov-accent); outline-offset: 1px; }
+.dov .dov-plan { margin-left: auto; padding: 0 8px; min-height: 26px; font-size: .85rem; }
+.dov .dov-plan[aria-pressed="true"] { background: var(--dov-accent); border-color: var(--dov-accent); color: #fff; }
+
+/* Detail pane */
+.dov-detail-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
+.dov-status { min-height: 1.4em; margin: 4px 0; font-size: .9rem; }
+.dov-status-info { color: var(--dov-ok); }
+.dov-status-busy { color: var(--dov-muted); }
+.dov-status-error { color: var(--dov-open); font-weight: 600; }
+.dov-dsvcs { display: flex; flex-direction: column; gap: 4px; }
+.dov-dsvc { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: 4px 8px; align-items: center; padding: 2px 4px; border-radius: 6px; }
+.dov-dsvc-selected { background: #eff6ff; }
+.dov .dov-dsvc-name { text-align: left; min-width: 0; overflow-wrap: anywhere; color: #111827; }
+.dov .dov-dsvc-name[aria-pressed="true"] { border-color: var(--dov-accent); font-weight: 600; }
+.dov button.dov-slot { min-height: 28px; padding: 0 8px; font-size: .9rem; }
+.dov button.dov-slot.dov-open { background: var(--dov-open); border-color: var(--dov-open); color: #fff; }
+.dov button.dov-slot.dov-requested { background: var(--dov-req-bg); border: 1px dashed var(--dov-req); color: var(--dov-req); }
+.dov button.dov-slot.dov-confirmed { background: var(--dov-ok-bg); }
+.dov-drop-active { box-shadow: 0 0 0 2px var(--dov-accent); }
+.dov-dragging .dov-drop-active { box-shadow: 0 0 0 3px var(--dov-accent); }
+.dov .dov-drop-hover { box-shadow: 0 0 0 4px #f59e0b; transform: scale(1.05); }
+
+/* Candidate pane */
+.dov-cands-head { font-size: 1rem; margin: 0 0 4px; }
+.dov-cands { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.dov .dov-cand { cursor: grab; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.dov .dov-cand:active { cursor: grabbing; }
+.dov .dov-busy { color: var(--dov-muted); background: #f3f4f6; border-style: dashed; }
+.dov .dov-picked { background: var(--dov-accent); border-color: var(--dov-accent); color: #fff; }
+
+/* Confirmation dialog */
+.dov-dialog { max-width: min(32rem, calc(100vw - 32px)); border: 1px solid var(--dov-line); border-radius: 8px; padding: 16px; font: inherit; }
+.dov-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.dov-dialog p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.dov-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.dov .dov-danger { background: var(--dov-open); border-color: var(--dov-open); color: #fff; }
+
+/* Medium screens: details and persons below each other. */
+@media (max-width: 900px) {
+    .dov-bottom { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+    .dov-details, .dov-candidates { overflow: visible; }
+}
+
 /* Narrow screens (phones, about 375 px): the month grid only shows the day
-   number and the open count; the detail list below shows the services. */
+   number and the open count; the detail list below shows the services.
+   No fixed split height: the panes follow each other and the page scrolls. */
 @media (max-width: 640px) {
+    .dov-split { display: block; height: auto; min-height: 0; }
+    .dov-pane { overflow: visible; }
+    .dov-bottom { margin-top: 12px; overflow: visible; }
+    .dov-dsvc { grid-template-columns: minmax(0, 1fr); }
     .dov { padding: 8px; }
     .dov .dov-cell { min-height: 48px; padding: 2px; }
     .dov-minis { display: none; }

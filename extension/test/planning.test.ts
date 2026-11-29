@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { busyTooltip, planAssignment } from '../src/assign';
+import type { EventOverview, Slot } from '../src/overview';
+import { renderCandidates, renderEventDetail } from '../src/view';
+
+const slot = (over: Partial<Slot>): Slot => ({ state: 'open', name: '', requestId: 55, personId: 0, ...over });
+const candidate = { personId: 3, name: 'Person C' };
+
+describe('planAssignment', () => {
+    it('assigns open slots right away', () => {
+        expect(planAssignment(slot({}), candidate, 'Predigt A', 'Gottesdienst')).toEqual({ kind: 'assign' });
+    });
+
+    it('asks before replacing a requested or confirmed person', () => {
+        const requested = planAssignment(slot({ state: 'requested', name: 'Person A', personId: 1 }), candidate, 'Predigt A', 'Gottesdienst, So 06.12.2026 10:00');
+        expect(requested.kind).toBe('confirm');
+        expect(requested.kind === 'confirm' && requested.question).toBe(
+            'Person A ist für Predigt A (Gottesdienst, So 06.12.2026 10:00) bereits angefragt (noch nicht zugesagt). Wirklich durch Person C ersetzen? Person C wird angefragt und muss noch zusagen.',
+        );
+        const confirmed = planAssignment(slot({ state: 'confirmed', name: '', personId: 1 }), candidate, 'Predigt A', 'Gottesdienst');
+        expect(confirmed.kind === 'confirm' && confirmed.question).toContain('eine andere Person ist für Predigt A (Gottesdienst) bereits fest zugesagt');
+    });
+
+    it('does nothing when the person is already in the slot', () => {
+        expect(planAssignment(slot({ state: 'confirmed', name: 'Person C', personId: 3 }), candidate, 'Predigt A', 'x').kind).toBe('noop');
+    });
+
+    it('describes busy persons', () => {
+        expect(busyTooltip([])).toBe('');
+        expect(busyTooltip(['Ton', 'Licht'])).toBe('Macht schon Ton, Licht am selben Tag');
+    });
+});
+
+describe('planning panes', () => {
+    const ev: EventOverview = {
+        eventId: 7,
+        name: 'Gottesdienst',
+        start: new Date(2026, 11, 6, 10, 0),
+        end: new Date(2026, 11, 6, 11, 30),
+        campus: { id: 1, name: 'Standort A', short: 'A' },
+        services: [
+            { serviceId: 10, name: 'Predigt A', slots: [slot({ requestId: 55 }), slot({ requestId: 56, state: 'requested', name: 'Person <A>', personId: 1 })] },
+            { serviceId: 11, name: 'Moderation A', slots: [slot({ requestId: 57 })] },
+        ],
+        counts: { open: 2, requested: 1, confirmed: 0 },
+    };
+
+    it('marks the slots of the selected service as drop targets', () => {
+        const html = renderEventDetail(ev, { baseUrl: 'https://example.church.tools', selectedServiceId: 10, pickedPersonId: 3, status: { kind: 'info', text: 'ok <b>' } });
+        expect(html).toContain('data-action="slot" data-service="10" data-request="55" title="Offene Position – hier einteilen"');
+        expect(html).toContain('class="dov-slot dov-requested dov-drop dov-drop-active"');
+        expect(html).toContain('Person &lt;A&gt;');
+        expect(html).toContain('class="dov-slot dov-open dov-drop" data-action="slot" data-service="11"');
+        expect(html).toContain('dov-status-info" role="status">ok &lt;b&gt;</p>');
+        expect(renderEventDetail(null, { baseUrl: '', selectedServiceId: null, pickedPersonId: null, status: null })).toContain('Termin in der Liste');
+    });
+
+    it('shows busy candidates grey with tooltip and marks the picked one', () => {
+        const html = renderCandidates({
+            state: 'ready',
+            serviceName: 'Predigt A',
+            pickedPersonId: 2,
+            entries: [
+                { personId: 2, name: 'Person B', busyWith: [], score: 3 },
+                { personId: 4, name: 'Person "D"', busyWith: ['Ton'], score: 9 },
+            ],
+        });
+        expect(html).toContain('draggable="true" class="dov-cand dov-picked" data-action="pick" data-person="2" aria-pressed="true">Person B<');
+        expect(html).toContain('class="dov-cand dov-busy" data-action="pick" data-person="4" aria-pressed="false" title="Macht schon Ton am selben Tag">Person &quot;D&quot;<');
+        expect(renderCandidates({ state: 'ready', serviceName: 'X', pickedPersonId: null, entries: [] })).toContain('Keine Person verfügbar');
+        expect(renderCandidates({ state: 'none' })).toContain('Dienst oder Platz anklicken');
+    });
+});

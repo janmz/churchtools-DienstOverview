@@ -10,9 +10,11 @@
  *   are exposed to client code, and the proxy strips Set-Cookie),
  * - the view shows exactly what the configured user may see.
  *
- * Safety: only reading requests (GET/HEAD) are forwarded, requests from other
- * web pages (Origin / Sec-Fetch-Site) are refused, and the proxy refuses to
- * run when the dev server listens on anything but localhost.
+ * Safety: writing requests are forwarded too and change the REAL instance
+ * (assignments send real requests to persons) – the proxy warns about this
+ * on start. Requests from other web pages (Origin / Sec-Fetch-Site) are
+ * refused, writes need proof of coming from the dev page, and the proxy
+ * refuses to run when the dev server listens on anything but localhost.
  */
 import type { IncomingHttpHeaders } from 'node:http';
 import type { Plugin, ProxyOptions } from 'vite';
@@ -94,20 +96,25 @@ export function isLocalOrigin(origin: string): boolean {
 
 /**
  * Returns why a browser request must not be forwarded, or null when it may.
- * Only reads are allowed, and only from this dev server (another web page
- * open in the browser must not use the proxy and its login).
+ * All methods are forwarded (writes change the real instance!), but only
+ * requests of this dev server: another web page open in the browser must
+ * not use the proxy and its login. Writing requests must prove where they
+ * come from (Sec-Fetch-Site same-origin or a local Origin header), which
+ * browsers always send for fetch/XHR writes.
  */
 export function rejectReason(method: string, headers: IncomingHttpHeaders): { status: number; message: string } | null {
-    if (method !== 'GET' && method !== 'HEAD') {
-        return { status: 405, message: 'Der Entwicklungs-Proxy leitet nur lesende Anfragen (GET) weiter.' };
-    }
+    const foreign = { status: 403, message: 'Anfragen anderer Webseiten werden nicht weitergeleitet.' };
     const site = headers['sec-fetch-site'];
     if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') {
-        return { status: 403, message: 'Anfragen anderer Webseiten werden nicht weitergeleitet.' };
+        return foreign;
     }
     const origin = headers.origin;
     if (typeof origin === 'string' && !isLocalOrigin(origin)) {
-        return { status: 403, message: 'Anfragen anderer Webseiten werden nicht weitergeleitet.' };
+        return foreign;
+    }
+    const reading = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+    if (!reading && site !== 'same-origin' && typeof origin !== 'string') {
+        return { status: 403, message: 'Schreibzugriffe leitet der Entwicklungs-Proxy nur von der Seite des Entwicklungsservers weiter.' };
     }
     return null;
 }
@@ -411,7 +418,10 @@ export function churchToolsDevProxy(env: DevProxyEnv, fetchFn: FetchFn = (input,
                   : env.mainUrl
                     ? `Benutzername/Passwort über Hauptinstanz ${env.mainUrl}`
                     : 'Benutzername/Passwort';
-            logger.info(`  DienstOverview: /api → ${env.baseUrl} (${method}, nur lesend)`);
+            logger.info(`  DienstOverview: /api → ${env.baseUrl} (${method})`);
+            logger.warn(
+                `  DienstOverview: ACHTUNG – Schreibzugriffe (z. B. Einteilungen) gehen direkt in die Produktivdaten von ${env.baseUrl}; ChurchTools verschickt dabei echte Anfragen.`,
+            );
             if (checkOnStart) {
                 void checkConnection(env, session, fetchFn).then(({ ok, text }) => {
                     if (ok) {

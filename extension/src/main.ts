@@ -4,33 +4,59 @@
  * Shows all services of one category across campuses – service groups with
  * the same name, or services with the same first word ("Predigt A",
  * "Predigt B" → "Predigt") – in a month or list view and marks open positions.
+ * The screen is split: the overview on top, below the selected event (left)
+ * and the persons who could do the selected service (right). Dragging a
+ * person onto a slot (or picking it and then the slot) assigns it as
+ * "requested"; ChurchTools then asks the person.
  * Runs with the session and permissions of the logged-in ChurchTools user.
  */
 import {
     addDays,
     addMonths,
+    assignServiceRequest,
     buildCategories,
     buildServiceCategories,
+    candidateEntries,
+    displayName,
     endOfMonth,
     escapeHtml,
     initChurchTools,
     loadCalendars,
     loadCampuses,
     loadEventsWithServices,
+    loadServiceCandidates,
     loadServiceGroups,
     loadServices,
     readPref,
     startOfMonth,
     writePref,
+    type CandidateEntry,
+    type CtClient,
     type CtEvent,
-    type CtReader,
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
-import { buildOverview, categoryCampuses, type MasterData } from './overview';
-import { describeLoadError, renderLegend, renderList, renderMonth, renderSummary, renderToolbar, type ViewMode, type ViewState } from './view';
+import { planAssignment } from './assign';
+import { buildOverview, categoryCampuses, type EventOverview, type MasterData } from './overview';
+import {
+    describeLoadError,
+    eventLabel,
+    renderCandidates,
+    renderDevWarning,
+    renderEventDetail,
+    renderLegend,
+    renderList,
+    renderMonth,
+    renderSummary,
+    renderToolbar,
+    type CandidatePane,
+    type StatusMessage,
+    type ViewMode,
+    type ViewState,
+} from './view';
 import './styles.css';
 
 const PREF_KEY = `dienstoverview:${import.meta.env.VITE_KEY ?? 'dev'}:prefs`;
+const MOCK = import.meta.env.VITE_MOCK === '1';
 
 /** Persisted preferences (no personal data). */
 interface Prefs {
@@ -51,13 +77,27 @@ if (!root) {
 }
 root.innerHTML = `<div class="dov">
 <h2 class="dov-title">Dienstübersicht <small class="dov-version">v${escapeHtml(__APP_VERSION__)}</small></h2>
+<div data-part="devwarn"></div>
+<div class="dov-split">
+<section class="dov-pane dov-top" aria-label="Übersicht">
 <div data-part="toolbar"></div><div data-part="summary"></div>
 <div data-part="content" aria-busy="true"><p class="dov-empty">Lade Daten …</p></div>
-<div data-part="legend">${renderLegend()}</div></div>`;
+<div data-part="legend">${renderLegend()}</div>
+</section>
+<div class="dov-bottom">
+<section class="dov-pane dov-details" data-part="details" aria-label="Termin planen" aria-live="polite"></section>
+<aside class="dov-pane dov-candidates" data-part="candidates" aria-label="Mögliche Personen"></aside>
+</div>
+</div>
+<dialog class="dov-dialog" data-part="dialog"><form method="dialog">
+<p data-part="dialog-text"></p>
+<div class="dov-dialog-actions"><button value="cancel" type="submit">Abbrechen</button><button value="ok" type="submit" class="dov-danger">Ersetzen</button></div>
+</form></dialog>
+</div>`;
 
 const part = (name: string): HTMLElement => root.querySelector<HTMLElement>(`[data-part="${name}"]`)!;
 
-let api: CtReader;
+let api: CtClient;
 let baseUrl = '';
 let master: MasterData = { services: [], calendars: [], campuses: [] };
 let categories: ServiceCategory[] = [];
@@ -66,9 +106,22 @@ const eventCache = new Map<string, Promise<CtEvent[]>>();
 /** Incremented on every render; stale async results are discarded. */
 let renderToken = 0;
 
+/** Events of the current month and their overview (for the detail pane). */
+let monthEvents: CtEvent[] = [];
+let monthOverview: EventOverview[] = [];
+
+/** Planning state (not persisted). */
+let selectedServiceId: number | null = null;
+let pickedPersonId: number | null = null;
+let draggedPersonId: number | null = null;
+let status: StatusMessage | null = null;
+let saving = false;
+/** Candidate lists per "eventId:serviceId". */
+const candidateCache = new Map<string, { state: 'loading' } | { state: 'ready'; entries: CandidateEntry[] } | { state: 'error'; message: string }>();
+
 const narrow = window.matchMedia('(max-width: 640px)');
 const prefs = readPref<Prefs>(PREF_KEY, { categoryKey: '', view: narrow.matches ? 'list' : 'month', onlyOpen: false, hiddenCampusIds: [] }, isPrefs);
-const state: ViewState = { ...prefs, month: startOfMonth(new Date()), selectedDay: null };
+const state: ViewState = { ...prefs, month: startOfMonth(new Date()), selectedDay: null, selectedEventId: null };
 
 function savePrefs(): void {
     writePref(PREF_KEY, { categoryKey: state.categoryKey, view: state.view, onlyOpen: state.onlyOpen, hiddenCampusIds: state.hiddenCampusIds } satisfies Prefs);
@@ -100,6 +153,61 @@ function showError(error: unknown): void {
     content.innerHTML = `<div class="dov-error" role="alert"><strong>Fehler beim Laden.</strong> ${escapeHtml(message)}
 <br>${escapeHtml(hint)}
 <button type="button" data-action="retry">Erneut versuchen</button></div>`;
+}
+
+const serviceName = (serviceId: number): string => {
+    const service = master.services.find((s) => s.id === serviceId);
+    return service ? displayName(service) : `Dienst ${serviceId}`;
+};
+
+/** The selected event as shown in the overview (unfiltered), or null. */
+function selectedEvent(): EventOverview | null {
+    return monthOverview.find((ev) => ev.eventId === state.selectedEventId) ?? null;
+}
+
+/** Candidate pane of the selected service. */
+function candidatePane(ev: EventOverview | null): CandidatePane {
+    if (!ev || selectedServiceId === null) {
+        return { state: 'none' };
+    }
+    const name = serviceName(selectedServiceId);
+    const entry = candidateCache.get(`${ev.eventId}:${selectedServiceId}`);
+    if (!entry || entry.state === 'loading') {
+        return { state: 'loading', serviceName: name };
+    }
+    if (entry.state === 'error') {
+        return { state: 'error', serviceName: name, message: entry.message };
+    }
+    return { state: 'ready', serviceName: name, entries: entry.entries, pickedPersonId };
+}
+
+/** Renders the lower half (event details and candidates). */
+function renderPlanning(): void {
+    const ev = selectedEvent();
+    if (ev && selectedServiceId !== null && !ev.services.some((s) => s.serviceId === selectedServiceId)) {
+        selectedServiceId = null; // service not part of this event/selection
+    }
+    part('details').innerHTML = renderEventDetail(ev, { baseUrl, selectedServiceId, pickedPersonId, status });
+    part('candidates').innerHTML = renderCandidates(candidatePane(ev));
+}
+
+/** Loads (once) the candidates of the selected service and re-renders. */
+function loadCandidates(eventId: number, serviceId: number): void {
+    const key = `${eventId}:${serviceId}`;
+    if (candidateCache.has(key)) {
+        return;
+    }
+    candidateCache.set(key, { state: 'loading' });
+    loadServiceCandidates(api, eventId, serviceId)
+        .then((candidates) => {
+            const records = monthEvents.find((e) => e.id === eventId)?.eventServices ?? [];
+            candidateCache.set(key, { state: 'ready', entries: candidateEntries(candidates, records, serviceName) });
+        })
+        .catch((error: unknown) => {
+            const { message, hint } = describeLoadError(error, import.meta.env.DEV);
+            candidateCache.set(key, { state: 'error', message: `${message} ${hint}` });
+        })
+        .finally(renderPlanning);
 }
 
 async function render(): Promise<void> {
@@ -136,18 +244,99 @@ async function render(): Promise<void> {
         onlyOpen: state.onlyOpen,
         campusIds: campuses.map((c) => c.id).filter((id) => !state.hiddenCampusIds.includes(id)),
     }).filter((ev) => inMonth(ev.start));
+    monthEvents = events;
+    monthOverview = all;
 
     part('toolbar').innerHTML = renderToolbar(state, categories, campuses);
     part('summary').innerHTML = renderSummary(visible);
     const emptyText = state.onlyOpen ? 'Keine offenen Positionen in diesem Monat.' : 'Keine Termine mit Diensten dieser Auswahl in diesem Monat.';
-    content.innerHTML = state.view === 'month' ? renderMonth(state, visible, baseUrl) : renderList(visible, baseUrl, emptyText);
+    content.innerHTML = state.view === 'month' ? renderMonth(state, visible, baseUrl) : renderList(visible, baseUrl, emptyText, state.selectedEventId);
     content.setAttribute('aria-busy', 'false');
+    renderPlanning();
 }
 
 function update(change: () => void): void {
     change();
     savePrefs();
     void render();
+}
+
+/** Clears the planning selection (other month, other category). */
+function resetPlanning(): void {
+    state.selectedEventId = null;
+    selectedServiceId = null;
+    pickedPersonId = null;
+    status = null;
+}
+
+/** Shows the replace question; resolves true when confirmed. */
+function confirmReplace(question: string): Promise<boolean> {
+    const dialog = part('dialog') as HTMLDialogElement;
+    if (typeof dialog.showModal !== 'function') {
+        return Promise.resolve(window.confirm(question));
+    }
+    part('dialog-text').textContent = question;
+    return new Promise((resolve) => {
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
+        dialog.returnValue = '';
+        dialog.showModal();
+    });
+}
+
+/** Assigns a candidate to a slot of the selected service (after asking, if occupied). */
+async function assign(requestId: number, personId: number): Promise<void> {
+    const ev = selectedEvent();
+    const service = ev?.services.find((s) => s.serviceId === selectedServiceId);
+    const slot = service?.slots.find((s) => s.requestId === requestId);
+    const entry = candidateCache.get(`${ev?.eventId}:${selectedServiceId}`);
+    const candidate = entry?.state === 'ready' ? entry.entries.find((e) => e.personId === personId) : undefined;
+    if (!ev || !service || !slot || !candidate || saving) {
+        return;
+    }
+    const plan = planAssignment(slot, candidate, service.name, eventLabel(ev));
+    if (plan.kind === 'noop') {
+        status = { kind: 'info', text: plan.message };
+        renderPlanning();
+        return;
+    }
+    if (plan.kind === 'confirm' && !(await confirmReplace(plan.question))) {
+        return;
+    }
+    saving = true;
+    status = { kind: 'busy', text: `Teile ${candidate.name} für ${service.name} ein …` };
+    renderPlanning();
+    let saved = false;
+    try {
+        await assignServiceRequest(api, ev.eventId, requestId, personId);
+        saved = true;
+        status = { kind: 'info', text: `${candidate.name} ist für ${service.name} eingeteilt und wird angefragt.` };
+        pickedPersonId = null;
+        // Reload the month and the candidates of this event (busy hints change).
+        eventCache.delete(monthKey(state.month));
+        for (const key of [...candidateCache.keys()]) {
+            if (key.startsWith(`${ev.eventId}:`)) candidateCache.delete(key);
+        }
+    } catch (error) {
+        const { message, hint } = describeLoadError(error, import.meta.env.DEV, true);
+        status = { kind: 'error', text: `Einteilen fehlgeschlagen: ${message} ${hint}` };
+    } finally {
+        saving = false;
+        await render();
+    }
+    if (saved) {
+        loadCandidates(ev.eventId, service.serviceId); // uses the reloaded events
+    }
+}
+
+function selectService(serviceId: number): void {
+    const ev = selectedEvent();
+    if (!ev) return;
+    if (selectedServiceId !== serviceId) {
+        selectedServiceId = serviceId;
+        pickedPersonId = null;
+    }
+    loadCandidates(ev.eventId, serviceId);
+    renderPlanning();
 }
 
 root.addEventListener('click', (event) => {
@@ -157,13 +346,13 @@ root.addEventListener('click', (event) => {
     }
     switch (target.dataset.action) {
         case 'prev':
-            update(() => { state.month = addMonths(state.month, -1); state.selectedDay = null; });
+            update(() => { state.month = addMonths(state.month, -1); state.selectedDay = null; resetPlanning(); });
             break;
         case 'next':
-            update(() => { state.month = addMonths(state.month, 1); state.selectedDay = null; });
+            update(() => { state.month = addMonths(state.month, 1); state.selectedDay = null; resetPlanning(); });
             break;
         case 'today':
-            update(() => { state.month = startOfMonth(new Date()); state.selectedDay = null; });
+            update(() => { state.month = startOfMonth(new Date()); state.selectedDay = null; resetPlanning(); });
             break;
         case 'view':
             update(() => { state.view = target.dataset.view === 'list' ? 'list' : 'month'; });
@@ -180,27 +369,98 @@ root.addEventListener('click', (event) => {
             update(() => { state.selectedDay = state.selectedDay === day ? null : day; });
             break;
         }
+        case 'select-event': {
+            const id = Number(target.dataset.event);
+            if (id !== state.selectedEventId) {
+                state.selectedEventId = id;
+                selectedServiceId = null;
+                pickedPersonId = null;
+                status = null;
+                // On phones the planning panes follow the whole list: jump there.
+                void render().then(() => {
+                    if (narrow.matches) part('details').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
+            break;
+        }
+        case 'select-service':
+            selectService(Number(target.dataset.service));
+            break;
+        case 'slot': {
+            const serviceId = Number(target.dataset.service);
+            if (serviceId === selectedServiceId && pickedPersonId !== null) {
+                void assign(Number(target.dataset.request), pickedPersonId);
+            } else {
+                selectService(serviceId);
+            }
+            break;
+        }
+        case 'pick': {
+            const id = Number(target.dataset.person);
+            pickedPersonId = pickedPersonId === id ? null : id;
+            renderPlanning();
+            break;
+        }
         case 'retry':
             void start();
             break;
+        // 'open-link': the browser follows the link into ChurchTools.
     }
 });
 
 root.addEventListener('change', (event) => {
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     if (target.dataset.action === 'category') {
-        update(() => { state.categoryKey = target.value; state.hiddenCampusIds = []; });
+        update(() => { state.categoryKey = target.value; state.hiddenCampusIds = []; resetPlanning(); });
     } else if (target.dataset.action === 'only-open') {
         update(() => { state.onlyOpen = (target as HTMLInputElement).checked; });
     }
 });
 
+/* Drag & drop: candidates (right) onto slots of the selected service. */
+const DRAG_TYPE = 'application/x-dienstoverview-person';
+const dropTarget = (event: DragEvent): HTMLElement | null => (event.target as HTMLElement).closest<HTMLElement>('.dov-drop-active');
+
+root.addEventListener('dragstart', (event) => {
+    const source = (event.target as HTMLElement).closest<HTMLElement>('[data-action="pick"]');
+    if (!source || !event.dataTransfer) return;
+    draggedPersonId = Number(source.dataset.person);
+    event.dataTransfer.setData(DRAG_TYPE, String(draggedPersonId));
+    event.dataTransfer.setData('text/plain', source.textContent ?? '');
+    event.dataTransfer.effectAllowed = 'copy';
+    part('details').classList.add('dov-dragging');
+});
+root.addEventListener('dragend', () => {
+    draggedPersonId = null;
+    part('details').classList.remove('dov-dragging');
+    root.querySelectorAll('.dov-drop-hover').forEach((el) => el.classList.remove('dov-drop-hover'));
+});
+root.addEventListener('dragover', (event) => {
+    const slot = dropTarget(event);
+    if (slot && draggedPersonId !== null) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        slot.classList.add('dov-drop-hover');
+    }
+});
+root.addEventListener('dragleave', (event) => {
+    dropTarget(event)?.classList.remove('dov-drop-hover');
+});
+root.addEventListener('drop', (event) => {
+    const slot = dropTarget(event);
+    const personId = Number(event.dataTransfer?.getData(DRAG_TYPE) || draggedPersonId);
+    if (!slot || !personId) return;
+    event.preventDefault();
+    slot.classList.remove('dov-drop-hover');
+    void assign(Number(slot.dataset.request), personId);
+});
+
 async function start(): Promise<void> {
     try {
-        if (import.meta.env.VITE_MOCK === '1') {
+        if (MOCK) {
             // Development only: sample data, no ChurchTools needed.
-            ({ mockReader: api } = await import('./mock'));
-            baseUrl = 'https://beispiel.church.tools';
+            ({ mockClient: api } = await import('./mock'));
+            baseUrl = 'https://example.church.tools';
         } else {
             // In `npm run dev` the dev server's proxy forwards /api and logs
             // in (extension/dev-proxy.ts); no credentials in client code.
@@ -209,6 +469,9 @@ async function start(): Promise<void> {
                 devBaseUrl: import.meta.env.VITE_BASE_URL,
                 devProxy: import.meta.env.DEV,
             }));
+            if (import.meta.env.DEV) {
+                part('devwarn').innerHTML = renderDevWarning(baseUrl);
+            }
         }
         const [groups, services, campuses, calendars] = await Promise.all([
             loadServiceGroups(api),

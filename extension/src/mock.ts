@@ -2,8 +2,9 @@
  * Development-only sample data (VITE_MOCK=1): lets the interface be tried
  * and checked without a ChurchTools instance. Not part of production builds
  * (main.ts imports it only when VITE_MOCK is set at build time).
+ * Assignments are kept in memory until the page is reloaded.
  */
-import { addDays, dayKey, type CtEvent, type CtReader, type EventService, type QueryParams } from '@janmz/churchtools-utilities';
+import { addDays, dayKey, type CtClient, type CtEvent, type EventService, type QueryParams, type ServiceCandidate } from '@janmz/churchtools-utilities';
 
 const campuses = [
     { id: 1, name: 'Standort A', shorty: 'A', sortKey: 1 },
@@ -29,7 +30,12 @@ const services = [
     ]),
     { id: 3000, name: 'Leitung', serviceGroupId: 300, sortKey: 1 },
 ];
-const names = ['Person A', 'Person B', 'Person C', 'Person D', 'Person E', 'Person F', 'Person G'];
+/** Sample persons; their ID is the position + 1. */
+const persons = ['Person A', 'Person B', 'Person C', 'Person D', 'Person E', 'Person F', 'Person G'];
+const personRef = (id: number) => ({ title: persons[id - 1] ?? `Person ${id}`, domainIdentifier: String(id), domainType: 'person' });
+
+/** Assignments made in this session: request ID → person ID (unconfirmed). */
+const assigned = new Map<number, number>();
 
 /** Deterministic pseudo-random number in [0, 1) for a seed. */
 function rand(seed: number): number {
@@ -39,9 +45,14 @@ function rand(seed: number): number {
 
 function slots(eventId: number, serviceId: number, count: number): EventService[] {
     return Array.from({ length: count }, (_, i) => {
+        const id = eventId * 1_000_000 + serviceId * 10 + i; // unique per event, service and slot
+        const override = assigned.get(id);
+        if (override !== undefined) {
+            return { id, serviceId, name: null, person: personRef(override), isValid: true, isAccepted: false, index: i };
+        }
         const r = rand(eventId * 31 + serviceId * 7 + i);
-        const person = r < 0.25 ? null : { title: names[Math.floor(r * 100) % names.length]!, domainIdentifier: String(Math.floor(r * 1000)) };
-        return { id: eventId * 100 + i, serviceId, name: null, person, isValid: true, isAccepted: r > 0.45, index: i };
+        const person = r < 0.25 ? null : personRef((Math.floor(r * 100) % persons.length) + 1);
+        return { id, serviceId, name: null, person, isValid: true, isAccepted: r > 0.45, index: i };
     });
 }
 
@@ -77,8 +88,23 @@ function events(from: Date, to: Date): CtEvent[] {
     return result;
 }
 
-/** Fake reader answering the endpoints DienstOverview uses. */
-export const mockReader: CtReader = {
+/** Candidates: every sample person; one is absent, one serves elsewhere that day. */
+function candidates(eventId: number, serviceId: number): ServiceCandidate[] {
+    const absent = (Math.floor(rand(eventId + serviceId) * 100) % persons.length) + 1;
+    const elsewhere = (absent % persons.length) + 1;
+    return persons.map((_, index) => {
+        const id = index + 1;
+        return {
+            person: personRef(id),
+            absences: id === absent ? [{ id: 1 }] : [],
+            servicesOnSameDay: id === elsewhere ? [{ eventService: { serviceId: 1001, serviceName: 'Ton', isValid: true } }] : [],
+            score: Math.floor(rand(id * 13 + serviceId) * 20),
+        };
+    });
+}
+
+/** Fake client answering the endpoints DienstOverview uses. */
+export const mockClient: CtClient = {
     get<T>(uri: string, params?: QueryParams): Promise<T> {
         const data: Record<string, unknown> = {
             '/campuses': campuses,
@@ -90,9 +116,21 @@ export const mockReader: CtReader = {
             const parse = (v: unknown) => new Date(`${String(v)}T00:00:00`);
             return Promise.resolve(events(parse(params?.from), parse(params?.to)) as T);
         }
+        const match = /^\/events\/(\d+)\/services\/(\d+)\/candidates$/.exec(uri);
+        if (match) {
+            return Promise.resolve(candidates(Number(match[1]), Number(match[2])) as T);
+        }
         return Promise.resolve(data[uri] as T);
     },
     getAllPages<T>(uri: string): Promise<T[]> {
         return this.get<T[]>(uri);
+    },
+    put<T>(uri: string, data: Record<string, unknown>): Promise<T> {
+        const match = /^\/events\/(\d+)\/servicerequests\/(\d+)$/.exec(uri);
+        if (!match || typeof data.personId !== 'number') {
+            return Promise.reject(new Error(`Mock: ${uri} wird nicht unterstützt`));
+        }
+        assigned.set(Number(match[2]), data.personId);
+        return Promise.resolve({ id: Number(match[2]), personId: data.personId, isAccepted: false } as T);
     },
 };
