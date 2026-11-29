@@ -3,6 +3,13 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.3.1.11] - 2026-11-29 17:41:53
+
+### Geändert
+
+- Bibliothek `churchtools-utilities` als stabile Version 1.0.0; der
+  Release-Workflow holt sie jetzt fest von `v1.0.0`.
+
 ## [0.3.1.10] - 2026-11-29 14:11:51
 
 ### Sicherheit (Audit vom 2026-11-29, alle Funde mit Schweregrad niedrig)

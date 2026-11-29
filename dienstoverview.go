@@ -11,7 +11,7 @@ package main
  *     z. B. für Aushänge, E-Mails oder geplante Aufgaben.
  * Gemeinsamer Code liegt in ../utilities (github.com/janmz/churchtools-utilities).
  *
- * Version: 0.3.1.10 (in version.go zu ändern)
+ * Version: 0.3.1.11 (in version.go zu ändern)
  *
  * Author: Jan Neuhaus, VAYA Consulting, https://vaya-consulting.de/development
  *

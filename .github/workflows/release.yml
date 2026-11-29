@@ -21,7 +21,7 @@ env:
   NODE_VERSION: "22"
   # Fixed state of the shared library for reproducible releases; raise it
   # (new tag in janmz/churchtools-utilities) when the extension needs newer code.
-  UTILITIES_REF: "v0.2.0"
+  UTILITIES_REF: "v1.0.0"
 
 jobs:
   build:
