@@ -3,6 +3,20 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.2.1.7] - 2026-11-29 13:13:55
+
+### Behoben
+
+- Erweiterung: Ladefehler werden nach Ursache erklärt. Der Hinweis auf fehlende
+  Rechte erscheint nur noch bei HTTP 403; ohne Antwort („Network Error“) wird
+  auf Verbindung bzw. im Entwicklungsmodus auf `VITE_BASE_URL` verwiesen, bei
+  401 auf die Anmeldedaten.
+- Entwicklungs-Proxy: Leitet die Instanz API-Anfragen um (z. B. unbekannter
+  Instanzname → `find.church.tools`), antwortet der Proxy mit einer klaren
+  Meldung statt der Umleitung, an der der Browser mit „Network Error“
+  scheiterte. Beim Start prüft er die Verbindung und meldet im Terminal
+  „Verbindung OK“, falsche Adresse oder ungültige Anmeldung.
+
 ## [0.2.1.6] - 2026-11-29 12:59:18
 
 ### Neu

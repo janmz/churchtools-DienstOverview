@@ -160,12 +160,35 @@ export class DevSession {
     }
 }
 
+/**
+ * Message for an API response that redirects (status 3xx), or null. The API
+ * never redirects on a valid instance; a redirect means a wrong
+ * VITE_BASE_URL (e.g. an unknown instance name → find.church.tools) and the
+ * browser would otherwise fail with an opaque "Network Error".
+ */
+export function redirectMessage(baseUrl: string, status: number, location: string | undefined): string | null {
+    if (status < 300 || status >= 400) {
+        return null;
+    }
+    let target = location ?? '';
+    try {
+        target = new URL(target, baseUrl).origin;
+    } catch {
+        // keep the raw value
+    }
+    return `ChurchTools unter ${baseUrl} leitet API-Anfragen weiter (HTTP ${status} → ${target || '?'}). ` +
+        'VITE_BASE_URL in extension/.env prüfen: genau die Adresse, unter der ChurchTools im Browser läuft; danach npm run dev neu starten.';
+}
+
 /** Vite proxy options for /api with the session's credentials. */
 export function proxyOptions(env: DevProxyEnv, session: DevSession): ProxyOptions {
     return {
         target: env.baseUrl,
         changeOrigin: true,
         secure: true,
+        // Responses are passed on by the proxyRes handler below (to drop
+        // cookies and to turn redirects into a readable error).
+        selfHandleResponse: true,
         configure(proxy) {
             proxy.on('proxyReq', (proxyReq) => {
                 // Nothing from the browser identifies the request: no local
@@ -178,22 +201,67 @@ export function proxyOptions(env: DevProxyEnv, session: DevSession): ProxyOption
                     proxyReq.setHeader(name, value);
                 }
             });
-            proxy.on('proxyRes', (proxyRes) => {
-                // The browser never receives ChurchTools session cookies.
-                delete proxyRes.headers['set-cookie'];
-                if (proxyRes.statusCode === 401) {
+            proxy.on('proxyRes', (proxyRes, _req, res) => {
+                const status = proxyRes.statusCode ?? 502;
+                if (status === 401) {
                     session.reset();
                 }
+                const redirect = redirectMessage(env.baseUrl, status, proxyRes.headers.location);
+                if (redirect) {
+                    proxyRes.resume(); // discard the redirect page
+                    res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+                    res.end(redirect);
+                    return;
+                }
+                // The browser never receives ChurchTools session cookies.
+                const headers: Record<string, string | string[]> = {};
+                for (const [name, value] of Object.entries(proxyRes.headers)) {
+                    if (value !== undefined && name !== 'set-cookie') {
+                        headers[name] = value;
+                    }
+                }
+                res.writeHead(status, headers);
+                proxyRes.pipe(res);
             });
         },
     };
 }
 
 /**
- * Vite plugin (dev server only): guards /api requests, logs in when needed
- * and forwards them to ChurchTools.
+ * Checks once that the instance answers the API with the configured login
+ * and returns a line for the terminal (never throws).
  */
-export function churchToolsDevProxy(env: DevProxyEnv, fetchFn?: FetchFn): Plugin {
+export async function checkConnection(env: DevProxyEnv, session: DevSession, fetchFn: FetchFn): Promise<{ ok: boolean; text: string }> {
+    try {
+        await session.ensure();
+        const res = await fetchFn(`${env.baseUrl}/api/whoami`, {
+            headers: { ...session.authHeaders(), accept: 'application/json' },
+            redirect: 'manual',
+        });
+        const redirect = redirectMessage(env.baseUrl, res.status, res.headers.get('location') ?? undefined);
+        if (redirect) {
+            return { ok: false, text: redirect };
+        }
+        if (res.status === 401) {
+            return { ok: false, text: 'ChurchTools meldet „nicht angemeldet“ (HTTP 401) – CT_LOGIN_TOKEN bzw. CT_USERNAME/CT_PASSWORD prüfen.' };
+        }
+        if (!res.ok) {
+            return { ok: false, text: `ChurchTools antwortet auf /api/whoami mit HTTP ${res.status}.` };
+        }
+        const body = (await res.json().catch(() => null)) as { data?: { firstName?: string; lastName?: string } } | null;
+        const name = [body?.data?.firstName, body?.data?.lastName].filter(Boolean).join(' ');
+        return { ok: true, text: `Verbindung OK${name ? ` (angemeldet als ${name})` : ''}.` };
+    } catch (error) {
+        return { ok: false, text: `Keine Verbindung zu ${env.baseUrl}: ${error instanceof Error ? error.message : String(error)}` };
+    }
+}
+
+/**
+ * Vite plugin (dev server only): guards /api requests, logs in when needed
+ * and forwards them to ChurchTools. `checkOnStart` tests the connection once
+ * when the server starts and reports the result in the terminal.
+ */
+export function churchToolsDevProxy(env: DevProxyEnv, fetchFn: FetchFn = (input, init) => fetch(input, init), checkOnStart = true): Plugin {
     const session = new DevSession(env, fetchFn);
     return {
         name: 'dienstoverview-dev-proxy',
@@ -232,9 +300,19 @@ export function churchToolsDevProxy(env: DevProxyEnv, fetchFn?: FetchFn): Plugin
                 );
             });
             const hasLogin = Boolean(env.loginToken || (env.username && env.password));
-            server.config.logger.info(
+            const logger = server.config.logger;
+            logger.info(
                 `  DienstOverview: /api → ${env.baseUrl} (${hasLogin ? (env.loginToken ? 'Login-Token' : 'Benutzername/Passwort') : 'ohne Anmeldung'}, nur lesend)`,
             );
+            if (checkOnStart) {
+                void checkConnection(env, session, fetchFn).then(({ ok, text }) => {
+                    if (ok) {
+                        logger.info(`  DienstOverview: ${text}`);
+                    } else {
+                        logger.warn(`  DienstOverview: ${text}`);
+                    }
+                });
+            }
         },
     };
 }

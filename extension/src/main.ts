@@ -27,7 +27,7 @@ import {
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
 import { buildOverview, categoryCampuses, type MasterData } from './overview';
-import { renderLegend, renderList, renderMonth, renderSummary, renderToolbar, type ViewMode, type ViewState } from './view';
+import { describeLoadError, renderLegend, renderList, renderMonth, renderSummary, renderToolbar, type ViewMode, type ViewState } from './view';
 import './styles.css';
 
 const PREF_KEY = `dienstoverview:${import.meta.env.VITE_KEY ?? 'dev'}:prefs`;
@@ -94,11 +94,11 @@ function eventsOfMonth(month: Date): Promise<CtEvent[]> {
 }
 
 function showError(error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error);
+    const { message, hint } = describeLoadError(error, import.meta.env.DEV);
     const content = part('content');
     content.setAttribute('aria-busy', 'false');
     content.innerHTML = `<div class="dov-error" role="alert"><strong>Fehler beim Laden.</strong> ${escapeHtml(message)}
-<br>Fehlende Rechte für die Dienstplanung? Bitte bei der ChurchTools-Administration nachfragen.
+<br>${escapeHtml(hint)}
 <button type="button" data-action="retry">Erneut versuchen</button></div>`;
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCategories, buildServiceCategories, type CtEvent, type EventService } from '@janmz/churchtools-utilities';
 import { buildOverview, categoryCampuses, eventUrl, totals, type MasterData } from '../src/overview';
-import { renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
+import { describeLoadError, renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
 import { readProjectVersion } from '../vite.config';
 
 const master: MasterData = {
@@ -91,6 +91,19 @@ describe('buildOverview', () => {
         );
         expect(result.map((e) => [e.eventId, e.services.map((s) => s.name)])).toEqual([[7, ['Predigt A']], [8, ['Predigt Ü']]]);
         expect(categoryCampuses(predigt, predigtMaster, result).map((c) => c.id)).toEqual([1, 2]);
+    });
+});
+
+describe('describeLoadError', () => {
+    it('points to rights only for 403 and to the address when there is no response', () => {
+        const network = describeLoadError(new Error('Network Error'), true);
+        expect(network.message).toBe('Keine Antwort von ChurchTools (Network Error).');
+        expect(network.hint).toContain('VITE_BASE_URL');
+        expect(describeLoadError(new Error('Network Error'), false).hint).not.toContain('VITE_BASE_URL');
+        expect(describeLoadError({ message: 'x', response: { status: 403 } }, false).hint).toContain('Leserechte');
+        expect(describeLoadError({ message: 'x', response: { status: 401 } }, true).hint).toContain('CT_LOGIN_TOKEN');
+        expect(describeLoadError({ message: 'Request failed', response: { status: 502, data: ' Proxy-Meldung ' } }, true).message).toBe('Proxy-Meldung');
+        expect(describeLoadError('kaputt', true).message).toBe('Keine Antwort von ChurchTools (kaputt).');
     });
 });
 

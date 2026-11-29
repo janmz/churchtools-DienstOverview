@@ -2,7 +2,7 @@ import { createServer as createHttpServer, type IncomingHttpHeaders, type Server
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
-import { churchToolsDevProxy, DevSession, isLocalOrigin, readDevProxyEnv, rejectReason } from '../dev-proxy';
+import { checkConnection, churchToolsDevProxy, DevSession, isLocalOrigin, readDevProxyEnv, redirectMessage, rejectReason } from '../dev-proxy';
 
 describe('readDevProxyEnv', () => {
     it('reads instance and login, ignores mock mode and empty values', () => {
@@ -73,6 +73,29 @@ describe('DevSession', () => {
     });
 });
 
+describe('redirectMessage and checkConnection', () => {
+    const env = { baseUrl: 'https://unknown.church.tools', loginToken: 'tok' };
+
+    it('only reports 3xx responses', () => {
+        expect(redirectMessage(env.baseUrl, 200, undefined)).toBeNull();
+        expect(redirectMessage(env.baseUrl, 302, 'https://find.church.tools/search?query=unknown')).toContain('→ https://find.church.tools)');
+        expect(redirectMessage(env.baseUrl, 301, '/elsewhere')).toContain('→ https://unknown.church.tools)');
+    });
+
+    it('reports redirect, 401 and success of the start-up check', async () => {
+        const answer = (res: Response) => new DevSession(env, () => Promise.resolve(res));
+        const check = (res: Response) => checkConnection(env, answer(res), () => Promise.resolve(res));
+        expect(await check(new Response('', { status: 302, headers: { location: 'https://find.church.tools/' } }))).toMatchObject({ ok: false });
+        expect((await check(new Response('', { status: 401 }))).text).toMatch(/CT_LOGIN_TOKEN/);
+        expect(await check(new Response(JSON.stringify({ data: { firstName: 'Max', lastName: 'Muster' } }), { status: 200 }))).toEqual({
+            ok: true,
+            text: 'Verbindung OK (angemeldet als Max Muster).',
+        });
+        const offline = await checkConnection(env, answer(new Response('')), () => Promise.reject(new Error('getaddrinfo ENOTFOUND')));
+        expect(offline).toEqual({ ok: false, text: 'Keine Verbindung zu https://unknown.church.tools: getaddrinfo ENOTFOUND' });
+    });
+});
+
 describe('dev proxy end to end', () => {
     let upstream: Server;
     let vite: ViteDevServer;
@@ -83,6 +106,12 @@ describe('dev proxy end to end', () => {
         // Fake ChurchTools: echoes the path and sets a cookie the browser must never see.
         upstream = createHttpServer((req, res) => {
             seen.push(req.headers);
+            if (req.url === '/api/unknown-instance') {
+                // What church.tools does for an unknown instance name.
+                res.writeHead(302, { location: 'https://find.church.tools/search?query=x' });
+                res.end('<html>moved</html>');
+                return;
+            }
             res.setHeader('set-cookie', 'ChurchTools_x=secret; Path=/');
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify({ data: { path: req.url } }));
@@ -95,7 +124,7 @@ describe('dev proxy end to end', () => {
             logLevel: 'silent',
             root: process.cwd(),
             server: { port: 0, host: '127.0.0.1' },
-            plugins: [churchToolsDevProxy({ baseUrl: target, loginToken: 'tok' })],
+            plugins: [churchToolsDevProxy({ baseUrl: target, loginToken: 'tok' }, undefined, false)],
         });
         await vite.listen();
         devUrl = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}`;
@@ -118,6 +147,13 @@ describe('dev proxy end to end', () => {
         expect(headers.cookie).toBeUndefined();
         expect(headers.origin).toBeUndefined();
         expect(headers.referer).toBeUndefined();
+    });
+
+    it('turns an API redirect into a readable 502 instead of following it', async () => {
+        const res = await fetch(`${devUrl}/api/unknown-instance`, { redirect: 'manual' });
+        expect(res.status).toBe(502);
+        expect(res.headers.get('location')).toBeNull();
+        expect(await res.text()).toMatch(/leitet API-Anfragen weiter \(HTTP 302 → https:\/\/find\.church\.tools\).*VITE_BASE_URL/);
     });
 
     it('refuses writes and requests from other web pages', async () => {

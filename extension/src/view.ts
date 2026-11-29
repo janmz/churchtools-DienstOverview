@@ -160,6 +160,50 @@ export function renderSummary(events: EventOverview[]): string {
     return `<div class="dov-summary">${countBadges(totals(events), true)}<span class="dov-pill">${events.length} Termine</span></div>`;
 }
 
+/** User-facing description of a failed load: what happened and what to check. */
+export interface LoadErrorText {
+    message: string;
+    hint: string;
+}
+
+/**
+ * Describes a load error of the ChurchTools client (axios-style errors with
+ * `response.status`/`response.data`). Only 403 points to missing rights; no
+ * response at all means network trouble or a redirect to another address.
+ * `dev` adds hints for `npm run dev` (extension/.env).
+ */
+export function describeLoadError(error: unknown, dev: boolean): LoadErrorText {
+    const err = (typeof error === 'object' && error !== null ? error : {}) as {
+        message?: unknown;
+        status?: unknown;
+        response?: { status?: unknown; data?: unknown };
+    };
+    const status = typeof err.response?.status === 'number' ? err.response.status : typeof err.status === 'number' ? err.status : 0;
+    const body = typeof err.response?.data === 'string' ? err.response.data.trim().slice(0, 300) : '';
+    const original = typeof err.message === 'string' ? err.message : String(error);
+    if (status === 0) {
+        return {
+            message: `Keine Antwort von ChurchTools (${original}).`,
+            hint: dev
+                ? 'VITE_BASE_URL in extension/.env prüfen (Adresse, unter der ChurchTools im Browser läuft) und npm run dev neu starten; Meldungen im Terminal beachten.'
+                : 'Verbindung prüfen und erneut versuchen.',
+        };
+    }
+    if (status === 401) {
+        return {
+            message: 'Nicht angemeldet (HTTP 401).',
+            hint: dev ? 'CT_LOGIN_TOKEN bzw. CT_USERNAME/CT_PASSWORD in extension/.env prüfen.' : 'Bitte in ChurchTools neu anmelden.',
+        };
+    }
+    if (status === 403) {
+        return {
+            message: 'Keine Berechtigung (HTTP 403).',
+            hint: 'Für diese Ansicht sind Leserechte in der Dienstplanung nötig. Bitte bei der ChurchTools-Administration nachfragen.',
+        };
+    }
+    return { message: body || `${original} (HTTP ${status}).`, hint: 'Erneut versuchen; besteht der Fehler weiter, die Meldung an die Administration weitergeben.' };
+}
+
 /** Legend explaining the colours. */
 export function renderLegend(): string {
     return `<p class="dov-legend"><span class="dov-slot dov-open">OFFEN</span> unbesetzt
