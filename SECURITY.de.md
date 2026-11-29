@@ -21,8 +21,11 @@ Sicherheitsprobleme bitte vertraulich an den Maintainer melden, keine
   in einen Dienstplatz (`PUT /events/{id}/servicerequests/{id}`, mit
   CSRF-Token). Ob das erlaubt ist, entscheidet ChurchTools anhand der Rechte.
 - Der Entwicklungs-Proxy (`npm run dev`) leitet nur Anfragen der eigenen Seite
-  weiter, läuft nur auf localhost und hält die Zugangsdaten im Node-Prozess;
-  Schreibzugriffe über ihn ändern die Produktivdaten.
+  weiter (Host, Origin mit Port und Sec-Fetch-Site werden geprüft, nur
+  API-Pfade ohne `..`), läuft nur auf localhost und hält die Zugangsdaten im
+  Node-Prozess; Schreibzugriffe über ihn ändern die Produktivdaten. Der
+  Entwicklungsserver gibt nur `extension/` und die Bibliothek frei, ohne CORS.
+- Builds enthalten keine Instanzadresse aus `.env`; `npm run deploy` prüft das.
 - Die Kommandozeile liest nur. Zugangsdaten in `config.json` werden
   maschinengebunden verschlüsselt (`janmz/sconfig`); Datei und Exporte sind nur
   für den eigenen Benutzer lesbar. Nur https (http nur für localhost).

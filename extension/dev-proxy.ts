@@ -102,21 +102,54 @@ export function isLocalOrigin(origin: string): boolean {
  * come from (Sec-Fetch-Site same-origin or a local Origin header), which
  * browsers always send for fetch/XHR writes.
  */
-export function rejectReason(method: string, headers: IncomingHttpHeaders): { status: number; message: string } | null {
+export function rejectReason(method: string, headers: IncomingHttpHeaders, serverPort: number): { status: number; message: string } | null {
+    // DNS rebinding: a foreign host name pointing to 127.0.0.1 must not reach
+    // the proxy, independent of Vite's own host check.
+    if (!isOwnAddress(`http://${headers.host ?? ''}`, serverPort)) {
+        return { status: 403, message: 'Unbekannter Host – der Entwicklungs-Proxy antwortet nur unter localhost mit seinem eigenen Port.' };
+    }
     const foreign = { status: 403, message: 'Anfragen anderer Webseiten werden nicht weitergeleitet.' };
     const site = headers['sec-fetch-site'];
     if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') {
         return foreign;
     }
     const origin = headers.origin;
-    if (typeof origin === 'string' && !isLocalOrigin(origin)) {
+    if (typeof origin === 'string' && !isOwnAddress(origin, serverPort)) {
         return foreign;
     }
     const reading = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-    if (!reading && site !== 'same-origin' && typeof origin !== 'string') {
+    if (!reading && (typeof origin !== 'string' || (typeof site === 'string' && site !== 'same-origin'))) {
         return { status: 403, message: 'Schreibzugriffe leitet der Entwicklungs-Proxy nur von der Seite des Entwicklungsservers weiter.' };
     }
     return null;
+}
+
+/**
+ * True when `address` (an origin or "http://host:port") is this dev server:
+ * a local host name and exactly the server's port. A page of another local
+ * server (other port) is foreign.
+ */
+export function isOwnAddress(address: string, serverPort: number): boolean {
+    try {
+        const url = new URL(address);
+        const port = url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port);
+        return (url.protocol === 'http:' || url.protocol === 'https:') && LOCAL_HOSTS.has(url.hostname) && port === serverPort;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * True for API paths the proxy may forward: below /api, without path
+ * traversal (`..`, encoded dots or slashes, backslashes, empty segments) that
+ * could reach pages outside the API with the proxy's login.
+ */
+export function isSafeApiPath(url: string): boolean {
+    const path = url.split('?', 1)[0] ?? '';
+    if (path !== '/api' && !path.startsWith('/api/')) {
+        return false;
+    }
+    return !/\.\.|%2e|%2f|%5c|\\|\/\//i.test(path);
 }
 
 /** Minimal fetch signature, replaceable in tests. */
@@ -151,6 +184,9 @@ class CookieJar {
 /** Highest number of OAuth clients probed and redirects followed (as in the Go tools). */
 const MAX_OAUTH_CLIENTS = 10;
 const MAX_OAUTH_REDIRECTS = 15;
+/** Time limit of each request the proxy makes itself (login, OAuth, check). */
+const LOGIN_TIMEOUT_MS = 15_000;
+const timeout = () => AbortSignal.timeout(LOGIN_TIMEOUT_MS);
 
 /**
  * The proxy's own ChurchTools session: a login token header, or a session
@@ -201,6 +237,7 @@ export class DevSession {
             headers: { 'content-type': 'application/json', accept: 'application/json' },
             body: JSON.stringify({ username: this.env.username, password: this.env.password }),
             redirect: 'manual',
+            signal: timeout(),
         });
         if (!res.ok) {
             throw new Error(`Anmeldung bei ${loginUrl} fehlgeschlagen (HTTP ${res.status}) – CT_USERNAME/CT_PASSWORD prüfen.`);
@@ -212,7 +249,7 @@ export class DevSession {
         const cookie = jar.header(new URL(this.env.baseUrl).origin);
         // The login only counts when the session really works (with two-factor
         // authentication ChurchTools waits for a code and the session is not usable).
-        const check = cookie ? await this.fetchFn(`${this.env.baseUrl}/api/whoami`, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' }) : null;
+        const check = cookie ? await this.fetchFn(`${this.env.baseUrl}/api/whoami`, { headers: { cookie, accept: 'application/json' }, redirect: 'manual', signal: timeout() }) : null;
         if (!check?.ok) {
             throw new Error('Anmeldung bei ChurchTools nicht abgeschlossen (Zwei-Faktor-Anmeldung aktiv?) – dann CT_LOGIN_TOKEN verwenden.');
         }
@@ -232,7 +269,7 @@ export class DevSession {
         let next: URL | null = null;
         for (let id = 1; id <= MAX_OAUTH_CLIENTS && !next; id++) {
             const start = `${subUrl}/oauthclients/${id}/startlogin`;
-            const res = await this.fetchFn(start, { headers: { cookie: jar.header(sub) }, redirect: 'manual' }).catch(() => null);
+            const res = await this.fetchFn(start, { headers: { cookie: jar.header(sub) }, redirect: 'manual', signal: timeout() }).catch(() => null);
             if (!res) {
                 continue;
             }
@@ -255,7 +292,7 @@ export class DevSession {
             if (!allowedScheme(next) || (next.origin !== main && next.origin !== sub)) {
                 throw new Error(`OAuth-Weiterleitung zu ${next.origin} abgelehnt (nur Haupt- und Nebeninstanz über https erlaubt).`);
             }
-            const res: Response = await this.fetchFn(next.href, { headers: { cookie: jar.header(next.origin) }, redirect: 'manual' });
+            const res: Response = await this.fetchFn(next.href, { headers: { cookie: jar.header(next.origin) }, redirect: 'manual', signal: timeout() });
             jar.add(next.origin, cookiePairs(res));
             const location = res.headers.get('location');
             next = res.status >= 300 && res.status < 400 && location ? new URL(location, next) : null;
@@ -343,6 +380,7 @@ export async function checkConnection(env: DevProxyEnv, session: DevSession, fet
         const res = await fetchFn(`${env.baseUrl}/api/whoami`, {
             headers: { ...session.authHeaders(), accept: 'application/json' },
             redirect: 'manual',
+            signal: timeout(),
         });
         const redirect = redirectMessage(env.baseUrl, res.status, res.headers.get('location') ?? undefined);
         if (redirect) {
@@ -384,6 +422,9 @@ export function churchToolsDevProxy(env: DevProxyEnv, fetchFn: FetchFn = (input,
             if (host === true || (typeof host === 'string' && !LOCAL_HOSTS.has(host))) {
                 throw new Error('Der Entwicklungs-Proxy meldet sich mit deinen Zugangsdaten an und läuft deshalb nur auf localhost (kein --host).');
             }
+            if (config.server.allowedHosts === true) {
+                throw new Error('Der Entwicklungs-Proxy läuft nicht mit server.allowedHosts: true (Schutz gegen DNS-Rebinding).');
+            }
         },
         configureServer(server) {
             // Runs before Vite's own proxy middleware.
@@ -393,7 +434,9 @@ export function churchToolsDevProxy(env: DevProxyEnv, fetchFn: FetchFn = (input,
                     next();
                     return;
                 }
-                const reason = rejectReason(req.method ?? 'GET', req.headers);
+                const reason = !isSafeApiPath(url)
+                    ? { status: 400, message: 'Ungültiger API-Pfad.' }
+                    : rejectReason(req.method ?? 'GET', req.headers, req.socket.localPort ?? 0);
                 if (reason) {
                     res.statusCode = reason.status;
                     res.setHeader('content-type', 'text/plain; charset=utf-8');

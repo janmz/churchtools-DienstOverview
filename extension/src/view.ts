@@ -34,6 +34,15 @@ export interface ViewState {
     selectedEventId: number | null;
 }
 
+/**
+ * IDs from the API as plain integers for HTML attributes. They are numbers by
+ * type only; this keeps unexpected values (e.g. strings) out of the markup.
+ */
+const num = (value: unknown): string => {
+    const n = Number(value);
+    return Number.isSafeInteger(n) ? String(n) : '0';
+};
+
 const STATE_LABEL: Record<Slot['state'], string> = { open: 'offen', requested: 'angefragt', confirmed: 'zugesagt' };
 
 function slotChip(slot: Slot): string {
@@ -59,13 +68,13 @@ export function renderEvent(ev: EventOverview, baseUrl: string, selectedEventId:
     const services = ev.services
         .map((svc) => `<div class="dov-svc"><span class="dov-svc-name">${escapeHtml(svc.name)}</span><span class="dov-slots">${svc.slots.map(slotChip).join('')}</span></div>`)
         .join('');
-    return `<article class="dov-event${ev.counts.open ? ' dov-has-open' : ''}${selected ? ' dov-event-selected' : ''}" data-action="select-event" data-event="${ev.eventId}">
+    return `<article class="dov-event${ev.counts.open ? ' dov-has-open' : ''}${selected ? ' dov-event-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}">
 <header class="dov-event-head">
 <span class="dov-time">${escapeHtml(formatTime(ev.start))}</span>
 <a class="dov-event-name" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_top" data-action="open-link">${escapeHtml(ev.name)}</a>
 <span class="dov-campus" title="${escapeHtml(ev.campus.name)}">${escapeHtml(ev.campus.short)}</span>
 ${countBadges(ev.counts)}
-<button type="button" class="dov-plan" data-action="select-event" data-event="${ev.eventId}" aria-pressed="${selected}">Planen</button>
+<button type="button" class="dov-plan" data-action="select-event" data-event="${num(ev.eventId)}" aria-pressed="${selected}">Planen</button>
 </header>
 ${services}
 </article>`;
@@ -143,7 +152,7 @@ export function renderToolbar(state: ViewState, categories: ServiceCategory[], c
     const campusChips = campuses
         .map((c) => {
             const active = !state.hiddenCampusIds.includes(c.id);
-            return `<button type="button" class="dov-chip${active ? ' dov-chip-on' : ''}" data-action="toggle-campus" data-campus="${c.id}" aria-pressed="${active}" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</button>`;
+            return `<button type="button" class="dov-chip${active ? ' dov-chip-on' : ''}" data-action="toggle-campus" data-campus="${num(c.id)}" aria-pressed="${active}" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</button>`;
         })
         .join('');
     return `<div class="dov-toolbar">
@@ -256,11 +265,11 @@ export function renderEventDetail(ev: EventOverview | null, opts: DetailOptions)
                     const text = slot.state === 'open' ? 'OFFEN' : slot.name || 'besetzt';
                     const action = opts.pickedPersonId && active ? ' – hier einteilen' : '';
                     const title = `${slot.state === 'open' ? 'Offene Position' : `${slot.name || 'besetzt'} – ${STATE_LABEL[slot.state]}`}${action}`;
-                    return `<button type="button" class="dov-slot dov-${slot.state} dov-drop${active ? ' dov-drop-active' : ''}" data-action="slot" data-service="${svc.serviceId}" data-request="${slot.requestId}" title="${escapeHtml(title)}">${escapeHtml(text)}</button>`;
+                    return `<button type="button" class="dov-slot dov-${slot.state} dov-drop${active ? ' dov-drop-active' : ''}" data-action="slot" data-service="${num(svc.serviceId)}" data-request="${num(slot.requestId)}" title="${escapeHtml(title)}">${escapeHtml(text)}</button>`;
                 })
                 .join('');
             return `<div class="dov-dsvc${active ? ' dov-dsvc-selected' : ''}">
-<button type="button" class="dov-dsvc-name" data-action="select-service" data-service="${svc.serviceId}" aria-pressed="${active}">${escapeHtml(svc.name)}</button>
+<button type="button" class="dov-dsvc-name" data-action="select-service" data-service="${num(svc.serviceId)}" aria-pressed="${active}">${escapeHtml(svc.name)}</button>
 <span class="dov-slots">${slots}</span></div>`;
         })
         .join('');
@@ -305,7 +314,7 @@ export function renderCandidates(pane: CandidatePane): string {
             const picked = entry.personId === pane.pickedPersonId;
             const tooltip = busyTooltip(entry.busyWith);
             const classes = ['dov-cand', entry.busyWith.length ? 'dov-busy' : '', picked ? 'dov-picked' : ''].filter(Boolean).join(' ');
-            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${entry.personId}" aria-pressed="${picked}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>${escapeHtml(entry.name)}</button></li>`;
+            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${num(entry.personId)}" aria-pressed="${picked}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>${escapeHtml(entry.name)}</button></li>`;
         })
         .join('');
     return `${head}<p class="dov-hint">Auf einen Platz ziehen – oder antippen und dann den Platz wählen. Die Person wird angefragt.</p><ul class="dov-cands">${items}</ul>`;

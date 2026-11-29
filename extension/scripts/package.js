@@ -3,7 +3,7 @@
 // ChurchTools → Administration → Erweiterungen → Erweiterung hochladen.
 // The version comes from ../version.go (same as the Go CLI).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,29 @@ if (!version || !/^[0-9.]+$/.test(version)) {
 const dist = path.join(root, 'dist');
 if (!existsSync(path.join(dist, 'index.html'))) {
     console.error('dist/index.html fehlt – zuerst "npm run build" ausführen.');
+    process.exit(1);
+}
+
+// The bundle is uploaded to ChurchTools and may be shared: it must not contain
+// the address of a real instance (e.g. VITE_BASE_URL from .env). Only the
+// neutral placeholder example.church.tools is allowed.
+const instancePattern = /[a-z0-9-]+\.church\.tools/gi;
+const leaks = new Set();
+const scan = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+            scan(file);
+        } else if (/\.(js|css|html|json|txt|svg)$/i.test(entry.name)) {
+            for (const host of readFileSync(file, 'utf8').match(instancePattern) ?? []) {
+                if (host.toLowerCase() !== 'example.church.tools') leaks.add(`${path.relative(root, file)}: ${host}`);
+            }
+        }
+    }
+};
+scan(dist);
+if (leaks.size > 0) {
+    console.error(`dist/ enthält Adressen echter ChurchTools-Instanzen – nicht paketieren:\n${[...leaks].join('\n')}`);
     process.exit(1);
 }
 

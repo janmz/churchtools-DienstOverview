@@ -55,6 +55,14 @@ describe('planning panes', () => {
         expect(renderEventDetail(null, { baseUrl: '', selectedServiceId: null, pickedPersonId: null, status: null })).toContain('Termin in der Liste');
     });
 
+    it('writes only integer IDs into attributes', () => {
+        const hostile = { ...ev, services: [{ serviceId: '1" onclick="x' as unknown as number, name: 'X', slots: [slot({ requestId: 2.5 })] }] };
+        const html = renderEventDetail(hostile, { baseUrl: '', selectedServiceId: null, pickedPersonId: null, status: null });
+        expect(html).toContain('data-service="0"');
+        expect(html).toContain('data-request="0"');
+        expect(html).not.toContain('onclick');
+    });
+
     it('shows busy candidates grey with tooltip and marks the picked one', () => {
         const html = renderCandidates({
             state: 'ready',

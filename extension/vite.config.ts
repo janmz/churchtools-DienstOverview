@@ -38,8 +38,16 @@ export default defineConfig(({ command, mode }) => {
             target: 'es2022',
         },
         server: {
-            // The shared library is linked from ../../utilities/ts.
-            fs: { allow: ['..', '../../utilities/ts'] },
+            // Only the extension and the linked shared library are served
+            // (/@fs/…). The project root with config.json and exports stays
+            // closed; exports and config are also denied explicitly in case
+            // they are placed here. Vite's own denials are kept.
+            fs: {
+                allow: ['.', '../../utilities/ts'],
+                deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', 'config.json', '*.csv', '*.xlsx', '*.ics', '**/releases/**'],
+            },
+            // No CORS: other local pages must not read from the dev server.
+            cors: false,
         },
     };
 });

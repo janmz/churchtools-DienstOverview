@@ -1,8 +1,8 @@
-import { createServer as createHttpServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import { createServer as createHttpServer, request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type ViteDevServer } from 'vite';
-import { checkConnection, churchToolsDevProxy, DevSession, isLocalOrigin, readDevProxyEnv, redirectMessage, rejectReason } from '../dev-proxy';
+import { checkConnection, churchToolsDevProxy, DevSession, isLocalOrigin, isOwnAddress, isSafeApiPath, readDevProxyEnv, redirectMessage, rejectReason } from '../dev-proxy';
 
 describe('readDevProxyEnv', () => {
     it('reads instance and login, ignores mock mode and empty values', () => {
@@ -29,19 +29,43 @@ describe('readDevProxyEnv', () => {
 });
 
 describe('rejectReason', () => {
-    it('allows requests from the dev server only; writes need proof of origin', () => {
-        expect(rejectReason('GET', { 'sec-fetch-site': 'same-origin' })).toBeNull();
-        expect(rejectReason('GET', {})).toBeNull();
-        expect(rejectReason('PUT', { 'sec-fetch-site': 'same-origin', origin: 'http://localhost:5173' })).toBeNull();
-        expect(rejectReason('PUT', { origin: 'http://127.0.0.1:5174' })).toBeNull();
-        expect(rejectReason('PUT', {})?.status).toBe(403);
-        expect(rejectReason('PUT', { 'sec-fetch-site': 'none' })?.status).toBe(403);
-        expect(rejectReason('POST', { 'sec-fetch-site': 'same-site', origin: 'http://localhost:5173' })?.status).toBe(403);
-        expect(rejectReason('GET', { 'sec-fetch-site': 'cross-site' })?.status).toBe(403);
-        expect(rejectReason('GET', { origin: 'https://evil.example' })?.status).toBe(403);
-        expect(rejectReason('GET', { origin: 'http://localhost:5173' })).toBeNull();
+    const PORT = 5173;
+    const own = { host: 'localhost:5173' };
+
+    it('allows requests of this dev server only; writes need its exact origin', () => {
+        expect(rejectReason('GET', { ...own, 'sec-fetch-site': 'same-origin' }, PORT)).toBeNull();
+        expect(rejectReason('GET', own, PORT)).toBeNull();
+        expect(rejectReason('GET', { ...own, origin: 'http://localhost:5173' }, PORT)).toBeNull();
+        expect(rejectReason('PUT', { ...own, 'sec-fetch-site': 'same-origin', origin: 'http://localhost:5173' }, PORT)).toBeNull();
+        expect(rejectReason('PUT', { host: '127.0.0.1:5173', origin: 'http://127.0.0.1:5173' }, PORT)).toBeNull();
+        // Writes: no origin, or only "none", is not enough.
+        expect(rejectReason('PUT', own, PORT)?.status).toBe(403);
+        expect(rejectReason('PUT', { ...own, 'sec-fetch-site': 'none', origin: 'http://localhost:5173' }, PORT)?.status).toBe(403);
+        expect(rejectReason('POST', { ...own, 'sec-fetch-site': 'same-site', origin: 'http://localhost:5173' }, PORT)?.status).toBe(403);
+        // Another local server (other port) and foreign pages are foreign.
+        expect(rejectReason('PUT', { ...own, origin: 'http://localhost:5174' }, PORT)?.status).toBe(403);
+        expect(rejectReason('GET', { ...own, origin: 'http://localhost:3000' }, PORT)?.status).toBe(403);
+        expect(rejectReason('GET', { ...own, 'sec-fetch-site': 'cross-site' }, PORT)?.status).toBe(403);
+        expect(rejectReason('GET', { ...own, origin: 'https://evil.example' }, PORT)?.status).toBe(403);
+    });
+
+    it('refuses foreign host names (DNS rebinding) and other ports', () => {
+        expect(rejectReason('GET', { host: 'evil.example:5173' }, PORT)?.message).toMatch(/Unbekannter Host/);
+        expect(rejectReason('GET', { host: 'localhost:5174' }, PORT)?.status).toBe(403);
+        expect(rejectReason('GET', {}, PORT)?.status).toBe(403);
+        expect(isOwnAddress('http://[::1]:5173', PORT)).toBe(true);
+        expect(isOwnAddress('http://localhost', 80)).toBe(true);
+        expect(isOwnAddress('nonsense', PORT)).toBe(false);
         expect(isLocalOrigin('http://[::1]:5173')).toBe(true);
-        expect(isLocalOrigin('nonsense')).toBe(false);
+    });
+
+    it('only forwards plain API paths', () => {
+        expect(isSafeApiPath('/api/events?from=2026-12-01')).toBe(true);
+        expect(isSafeApiPath('/api')).toBe(true);
+        for (const bad of ['/api/../index.php', '/api/%2e%2e/x', '/api/%2E%2E/x', '/api/a%2fb', '/api/a%5Cb', '/api/a\\b', '/api//x', '/apix', '/x/api/']) {
+            expect(isSafeApiPath(bad), bad).toBe(false);
+        }
+        expect(isSafeApiPath('/api/events?q=a/../b')).toBe(true); // only the path counts
     });
 });
 
@@ -247,6 +271,30 @@ describe('dev proxy end to end', () => {
         expect((await fetch(`${devUrl}/api/persons/1`, { method: 'PATCH', body: '{}' })).status).toBe(403);
         expect((await fetch(`${devUrl}/api/persons/1`, { method: 'PATCH', body: '{}', headers: { origin: 'https://evil.example' } })).status).toBe(403);
         expect((await fetch(`${devUrl}/api/whoami`, { headers: { origin: 'https://evil.example' } })).status).toBe(403);
+        // Another local server (same host, other port) is foreign, too.
+        const otherPort = devUrl.replace(/:(\d+)$/, (_, p: string) => `:${Number(p) + 1}`);
+        expect((await fetch(`${devUrl}/api/persons/1`, { method: 'PUT', body: '{}', headers: { origin: otherPort } })).status).toBe(403);
+        // Path traversal out of /api is refused before forwarding. fetch()
+        // would normalise the path itself, so send it raw (like curl --path-as-is).
+        const rawStatus = (path: string) =>
+            new Promise<number>((resolve, reject) => {
+                const req = httpRequest(`${devUrl}/`, { path }, (res) => {
+                    res.resume();
+                    resolve(res.statusCode ?? 0);
+                });
+                req.on('error', reject);
+                req.end();
+            });
+        expect(await rawStatus('/api/%2e%2e/index.php')).toBe(400);
+        expect(await rawStatus('/api/../index.php')).toBe(400);
         expect(seen.length).toBe(before);
+    });
+
+    it('refuses to run with allowedHosts: true', () => {
+        const plugin = churchToolsDevProxy({ baseUrl: 'https://example.church.tools' }, undefined, false);
+        const hook = plugin.configResolved as (config: unknown) => void;
+        expect(() => hook({ server: { allowedHosts: true } })).toThrow(/allowedHosts/);
+        expect(() => hook({ server: { host: '0.0.0.0' } })).toThrow(/localhost/);
+        expect(() => hook({ server: { host: 'localhost', allowedHosts: [] } })).not.toThrow();
     });
 });

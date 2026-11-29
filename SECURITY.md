@@ -20,9 +20,12 @@ open public issues for credential leaks or exploit details.
 - The extension writes exactly one kind of change: assigning a person to a
   service slot (`PUT /events/{id}/servicerequests/{id}`, with CSRF token).
   ChurchTools decides by its permissions whether this is allowed.
-- The dev proxy (`npm run dev`) only forwards requests of the dev page, runs on
-  localhost only and keeps credentials in the Node process; writes through it
-  change production data.
+- The dev proxy (`npm run dev`) only forwards requests of the dev page (host,
+  origin incl. port and Sec-Fetch-Site are checked, only API paths without
+  `..`), runs on localhost only and keeps credentials in the Node process;
+  writes through it change production data. The dev server only serves
+  `extension/` and the library, without CORS.
+- Builds contain no instance address from `.env`; `npm run deploy` checks this.
 - The CLI only reads data. Credentials in `config.json` are encrypted
   machine-bound (`janmz/sconfig`); the file and all exports are restricted to
   the current user. Only https is accepted (http only for localhost).

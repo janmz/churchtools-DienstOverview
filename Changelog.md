@@ -3,6 +3,27 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.3.1.10] - 2026-11-29 14:11:51
+
+### Sicherheit (Audit vom 2026-11-29, alle Funde mit Schweregrad niedrig)
+
+- Entwicklungsserver gibt nur noch `extension/` und die verlinkte Bibliothek
+  frei (vorher den ganzen Projektordner mit `config.json` und Exporten);
+  Konfiguration und Exporte zusätzlich gesperrt, CORS aus.
+- Entwicklungs-Proxy: Herkunft exakt mit Schema, Host und Port prüfen (andere
+  lokale Server sind fremd), Schreibzugriffe nur mit passender Origin, eigene
+  Host-Prüfung gegen DNS-Rebinding (auch `allowedHosts: true` wird abgelehnt),
+  API-Pfade ohne `..`/kodierte Schrägstriche, Zeitlimit für alle eigenen
+  Anmeldeanfragen.
+- Produktions-Builds enthalten die Instanzadresse aus `.env` nicht mehr;
+  `npm run deploy` bricht ab, wenn `dist/` die Adresse einer echten Instanz
+  enthält.
+- IDs aus ChurchTools werden vor dem Einsetzen in HTML-Attribute als Ganzzahl
+  erzwungen (zusätzliche Absicherung).
+- Release-Workflow holt die Bibliothek von einem festen Tag (`UTILITIES_REF`).
+- `golang.org/x/sys` v0.44.0 (GO-2026-5024), `minimatch` 11.0.8 für
+  typescript-eslint (GHSA-g3hv-75wg-m249) per `overrides`.
+
 ## [0.3.0.9] - 2026-11-29 13:51:28
 
 ### Neu

@@ -466,7 +466,10 @@ async function start(): Promise<void> {
             // in (extension/dev-proxy.ts); no credentials in client code.
             ({ api, baseUrl } = initChurchTools({
                 mode: import.meta.env.MODE,
-                devBaseUrl: import.meta.env.VITE_BASE_URL,
+                // Only in development: a production build must not contain the
+                // instance address from .env (inside ChurchTools it comes from
+                // window.settings.base_url).
+                devBaseUrl: import.meta.env.DEV ? import.meta.env.VITE_BASE_URL : undefined,
                 devProxy: import.meta.env.DEV,
             }));
             if (import.meta.env.DEV) {
