@@ -11,13 +11,14 @@ package main
  *     z. B. für Aushänge, E-Mails oder geplante Aufgaben.
  * Gemeinsamer Code liegt in ../utilities (github.com/janmz/churchtools-utilities).
  *
- * Version: 0.2.0.5 (in version.go zu ändern)
+ * Version: 0.2.1.6 (in version.go zu ändern)
  *
  * Author: Jan Neuhaus, VAYA Consulting, https://vaya-consulting.de/development
  *
  * Repository: https://github.com/janmz/churchtools-DienstOverview
  *
  * ChangeLog:
+ *  29.11.26	0.2.1	Feature: Entwicklungs-Proxy, Erweiterung mit echten Daten ohne Installation/Admin testen
  *  28.11.26	0.2.0	Feature: Auswahl nach Dienst (gleiches erstes Wort, z. B. Predigt A/B) neben Dienstkategorie
  *  28.11.26	0.1.0	Modulpfad github.com/janmz/churchtools-DienstOverview (wie das Repository)
  *  28.11.26	0.1.0	Beispiele und Testdaten nur mit neutralen Platzhaltern

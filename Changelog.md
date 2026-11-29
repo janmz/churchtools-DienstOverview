@@ -3,6 +3,29 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.2.1.6] - 2026-11-29 12:59:18
+
+### Neu
+
+- Erweiterung ohne Installation mit echten Daten testen: `npm run dev` leitet
+  `/api` über einen Proxy des Vite-Servers an die Instanz aus `VITE_BASE_URL`
+  weiter (`extension/dev-proxy.ts`). Kein CORS-Eintrag und keine Admin-Rechte
+  nötig; die Ansicht zeigt, was das eigene Konto sehen darf.
+- Der Proxy meldet sich selbst an (`CT_LOGIN_TOKEN` oder
+  `CT_USERNAME`/`CT_PASSWORD` in `extension/.env`), leitet nur lesende Anfragen
+  der eigenen Seite weiter, lehnt Anfragen anderer Webseiten ab, gibt keine
+  ChurchTools-Cookies an den Browser weiter und läuft nur auf `localhost`.
+- Tests: Proxy einzeln und als Durchlauf über einen echten Vite-Server gegen
+  einen ChurchTools-Nachbau.
+
+### Sicherheit
+
+- Die Entwicklungsanmeldung über `VITE_USERNAME`/`VITE_PASSWORD` entfällt.
+  Vite schreibt `VITE_*`-Werte in das gebaute Bundle; mit einer gefüllten
+  `.env` wären Zugangsdaten so in die Erweiterungs-ZIP gelangt. Die neuen
+  `CT_*`-Variablen bleiben im Node-Prozess (geprüft mit einem Produktions-Build
+  mit gesetzten Test-Zugangsdaten).
+
 ## [0.2.0.5] - 2026-11-28 15:43:27
 
 ### Neu

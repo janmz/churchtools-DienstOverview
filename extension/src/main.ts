@@ -202,11 +202,12 @@ async function start(): Promise<void> {
             ({ mockReader: api } = await import('./mock'));
             baseUrl = 'https://beispiel.church.tools';
         } else {
-            ({ api, baseUrl } = await initChurchTools({
+            // In `npm run dev` the dev server's proxy forwards /api and logs
+            // in (extension/dev-proxy.ts); no credentials in client code.
+            ({ api, baseUrl } = initChurchTools({
                 mode: import.meta.env.MODE,
                 devBaseUrl: import.meta.env.VITE_BASE_URL,
-                devUsername: import.meta.env.VITE_USERNAME,
-                devPassword: import.meta.env.VITE_PASSWORD,
+                devProxy: import.meta.env.DEV,
             }));
         }
         const [groups, services, campuses, calendars] = await Promise.all([

@@ -65,16 +65,35 @@ all its services; the event name opens ChurchTools service planning. Narrow
 screens (phones) start in list view. The selection is stored in the browser
 (settings only, no personal data).
 
-### Development
+### Testing without installing (development)
+
+The extension also runs locally in the browser, without uploading it to
+ChurchTools and without admin rights:
 
 ```bash
-npm run dev                   # .env: VITE_BASE_URL, VITE_USERNAME, VITE_PASSWORD
-VITE_MOCK=1 npm run dev       # sample data, no ChurchTools needed
+VITE_MOCK=1 npm run dev       # sample data, no ChurchTools at all
+npm run dev                   # real data through the dev proxy (see below)
 ```
 
-For `npm run dev` against a real instance, add `http://localhost:5173` under
-System settings → Integrations → API → CORS. Use a test account, not admin
-credentials.
+Then open `http://localhost:5173/ccm/dienstoverview/`.
+
+For real data, set in `extension/.env` (template `.env.example`):
+`VITE_BASE_URL` (your instance) and **either** `CT_LOGIN_TOKEN` **or**
+`CT_USERNAME`/`CT_PASSWORD` of your own account. The Vite server forwards
+`/api` to the instance and logs in itself (`extension/dev-proxy.ts`):
+
+- no CORS entry in ChurchTools needed; the view shows exactly what your own
+  account may see;
+- credentials stay in the Node process: `CT_*` are deliberately no `VITE_*`
+  variables (those are inlined into the bundle), and the proxy never passes
+  ChurchTools cookies to the browser;
+- only reading requests (GET) from the dev page are forwarded; requests from
+  other web pages and writes are refused; it runs on `localhost` only (do not
+  start it with `--host`);
+- with two-factor authentication use `CT_LOGIN_TOKEN`.
+
+`.env` is excluded from Git; it holds credentials and belongs on your own
+computer only.
 
 ## Command line
 

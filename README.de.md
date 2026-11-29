@@ -69,16 +69,35 @@ Terminname führt in die Dienstplanung von ChurchTools. Auf schmalen Bildschirme
 (Smartphone) ist die Listenansicht voreingestellt. Die Auswahl wird im Browser
 gespeichert (nur Einstellungen, keine Personendaten).
 
-### Entwicklung
+### Testen ohne Installation (Entwicklung)
+
+Die Erweiterung läuft auch lokal im Browser, ohne Upload nach ChurchTools und
+ohne Admin-Rechte:
 
 ```bash
-npm run dev                   # mit .env: VITE_BASE_URL, VITE_USERNAME, VITE_PASSWORD
-VITE_MOCK=1 npm run dev       # mit Beispieldaten, ohne ChurchTools
+VITE_MOCK=1 npm run dev       # Beispieldaten, ganz ohne ChurchTools
+npm run dev                   # echte Daten über den Entwicklungs-Proxy (siehe unten)
 ```
 
-Für `npm run dev` gegen eine echte Instanz muss `http://localhost:5173` in
-ChurchTools unter Systemeinstellungen → Integrationen → API → CORS eingetragen
-sein. Bitte ein Testkonto verwenden, keine Admin-Zugangsdaten.
+Dann `http://localhost:5173/ccm/dienstoverview/` öffnen.
+
+Für echte Daten in `extension/.env` (Vorlage `.env.example`) eintragen:
+`VITE_BASE_URL` (eure Instanz) und **entweder** `CT_LOGIN_TOKEN` **oder**
+`CT_USERNAME`/`CT_PASSWORD` des eigenen Kontos. Der Vite-Server leitet `/api`
+an die Instanz weiter und meldet sich selbst an (`extension/dev-proxy.ts`):
+
+- kein CORS-Eintrag in ChurchTools nötig, die Ansicht zeigt genau das, was das
+  eigene Konto sehen darf;
+- die Zugangsdaten bleiben im Node-Prozess: `CT_*` sind bewusst keine
+  `VITE_*`-Variablen (die würden ins Bundle geschrieben), und der Proxy gibt
+  keine ChurchTools-Cookies an den Browser weiter;
+- weitergeleitet werden nur lesende Anfragen (GET) von der eigenen Seite;
+  Anfragen anderer Webseiten und Schreibzugriffe lehnt der Proxy ab; er läuft
+  nur auf `localhost` (nicht mit `--host` starten);
+- bei aktiver Zwei-Faktor-Anmeldung `CT_LOGIN_TOKEN` verwenden.
+
+`.env` ist von Git ausgeschlossen; sie enthält Zugangsdaten und gehört nur auf
+den eigenen Rechner.
 
 ## Kommandozeile
 
