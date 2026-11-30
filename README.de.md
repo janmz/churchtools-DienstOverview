@@ -61,9 +61,11 @@ installieren (Schlüssel `dienstoverview`). Danach ist die Ansicht unter
 `https://<instanz>/ccm/dienstoverview/` erreichbar; Rechte zum Sehen der
 Erweiterung werden in ChurchTools vergeben.
 
-Bedienung: in der Auswahlliste eine Dienstkategorie (Abschnitt „Dienstgruppen“)
-oder einen Dienst (Abschnitt „Dienste“) wählen, mit ‹ › zwischen Monaten
-wechseln, „nur offene“ zeigt nur Termine mit offenen Positionen. Das Menü
+Bedienung: in der Auswahlliste „Dienst“ einen Dienst wählen (die Dienste
+aller Gemeinden nach ihrem ersten Wort zusammengefasst, z. B. „Predigt“), mit
+‹ › zwischen Monaten wechseln („Aktuell“ springt zum aktuellen Monat bzw.
+Jahr), unter „Ansicht“ zwischen „Monat“, „Liste“ und „Jahresplan“ wählen;
+„nur offene“ zeigt nur Termine mit offenen Positionen. Das Menü
 „Standorte“ dahinter filtert wie ein Tabellenfilter: Häkchen je Standort, dazu
 „Alle“ (voreingestellt) und „Keine“. Der Terminname führt in die Dienstplanung
 von ChurchTools. Auf schmalen Bildschirmen (Smartphone) ist die Listenansicht
@@ -75,10 +77,13 @@ wird im Browser gespeichert (nur Einstellungen, keine Personendaten).
 Termin der Auswahl liegt, ‹ › wechselt das Jahr. Je Gemeinde gibt es zwei
 Spalten: den Termin und die eingeteilten Personen. Die Personen sind rot, wenn
 eine Position offen ist (dann auch das Datum, mit der Zahl der offenen
-Positionen in der Ecke), gelb, wenn jemand noch nicht
-zugesagt hat. Hat eine Gemeinde an dem Tag keinen Termin, bleiben ihre Spalten
-leer. Gemeindenamen und Datumsspalte bleiben beim Blättern stehen; der Plan
-öffnet beim heutigen Datum. Ein Klick auf Termin oder Personen zeigt den
+Positionen in der Ecke), gelb, wenn jemand noch nicht zugesagt hat. Hat eine
+Gemeinde an dem Tag keinen Termin, bleiben ihre Spalten leer. Die Zeilen
+wechseln zwischen ohne Hintergrund und hellgrau, die Gemeinden zwischen ohne
+Hintergrund und hellblau. Gemeindenamen und Datumsspalte bleiben beim
+Blättern stehen; der Plan
+öffnet beim heutigen Datum. Der Terminname öffnet den Termin in ChurchTools in
+einem neuen Tab; ein Klick daneben (Uhrzeit) oder auf die Personen zeigt den
 Termin in der Planung darunter. Der Jahresplan lädt zwölf Monate auf einmal;
 das erste Laden dauert daher etwas länger.
 
@@ -94,9 +99,23 @@ Statistikzeile bleiben beim Blättern in der Liste stehen.
 2. Der Dienst der gewählten Kategorie wird dabei gleich aktiviert, rechts
    erscheinen nach kurzer Suche („Verfügbare Personen werden gesucht …“) die
    Personen, die ChurchTools für diesen Dienst vorschlägt (Mitglieder der mit
-   dem Dienst verbundenen Gruppen). Wer zum Termin abwesend gemeldet ist,
-   fehlt; wer am selben Tag schon einen Dienst hat, ist grau („Macht schon … am selben Tag“). Hat ein
-   Termin mehrere Dienste der Auswahl, wechselt ein Klick auf Dienst oder Platz.
+   dem Dienst verbundenen Gruppen). Wer zum Termin abwesend gemeldet oder für
+   diesen Dienst schon eingeteilt ist, fehlt. Wer am selben Tag einen anderen
+   Dienst hat, ist grau, mit der Dienstgruppe in Klammern, z. B.
+   „Person B (Ton)“; der Tooltip nennt den Dienst. Wer für diesen Dienst schon
+   einmal abgesagt hat, steht wie in ChurchTools in Klammern, z. B.
+   „(Person F)“. Hat ein Termin mehrere Dienste der Auswahl, wechselt ein Klick
+   auf Dienst oder Platz.
+   Der Haken „alle Gemeinden“ (rechts oben) ergänzt Personen anderer
+   Gemeinden, gekennzeichnet mit deren Kürzel: die aktiven Mitglieder der
+   Gruppen, die beim gleichen Dienst (nach erstem Wort) der anderen Gemeinden
+   hinterlegt sind, ohne die an dem Tag Abwesenden. ChurchTools nennt
+   Kandidaten nur für Dienste des Termins selbst; diese stammen daher aus
+   Gruppenmitgliedschaften und Abwesenheiten – das klappt auch an Tagen ohne
+   Termin in der anderen Gemeinde. Andere Dienste am selben Tag kommen aus den
+   geladenen Terminen. Das Einteilen einer solchen Person funktioniert, und
+   ChurchTools verschickt die Anfrage – außer der Dienst erlaubt nur eigene
+   Gruppen („onlyAssignFromGroups“); dann erscheint ein Hinweis.
 3. Person auf einen Platz ziehen – oder antippen und dann den Platz wählen
    (Smartphone, Tastatur). Die Person wird **angefragt** (noch nicht
    zugesagt); ChurchTools verschickt die Anfrage wie gewohnt.

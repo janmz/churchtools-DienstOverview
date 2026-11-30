@@ -153,10 +153,22 @@ describe('view', () => {
         expect(all).toContain('<summary>Standorte: Alle</summary>');
         expect(renderCampusFilter([1, 2], campuses, false)).toContain('Standorte: Keine');
         expect(renderToolbar(state, categories, campuses.slice(0, 1))).not.toContain('campus-filter');
-        expect(html).toContain('<optgroup label="Dienstgruppen"><option value="group:technik" selected>Technik</option>');
-        expect(html).not.toContain('label="Dienste"'); // no service categories passed
-        const withServices = renderToolbar(state, [...categories, ...buildServiceCategories([{ id: 50, name: 'Predigt A', serviceGroupId: 100, sortKey: 1 }], [])], []);
+        // One kind only: plain list without sections.
+        expect(html).toContain('<select data-action="category"><option value="group:technik" selected>Technik</option>');
+        expect(html).not.toContain('<optgroup');
+        const services = buildServiceCategories([{ id: 50, name: 'Predigt A', serviceGroupId: 100, sortKey: 1 }], []);
+        const onlyServices = renderToolbar(state, services, []);
+        expect(onlyServices).toContain('<label class="dov-field">Dienst\n<select data-action="category"><option value="service:predigt">Predigt</option></select>');
+        // Both kinds: sections.
+        const withServices = renderToolbar(state, [...categories, ...services], []);
         expect(withServices).toContain('<optgroup label="Dienste"><option value="service:predigt">Predigt</option></optgroup>');
+    });
+
+    it('offers the view as a drop-down and "Aktuell" instead of "Heute"', () => {
+        const html = renderToolbar({ ...state, view: 'year' }, categories, []);
+        expect(html).toContain('<select data-action="view"><option value="month">Monat</option><option value="list">Liste</option><option value="year" selected>Jahresplan</option></select>');
+        expect(html).toContain('data-action="today" title="Aktuelles Jahr">Aktuell</button>');
+        expect(html).not.toContain('Heute');
     });
 });
 

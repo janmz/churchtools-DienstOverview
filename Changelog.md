@@ -3,6 +3,39 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [1.0.1.25] - 2026-11-30 16:13:19
+
+Nutzt die Bibliothek `churchtools-utilities` v1.1.0.
+
+### Neu
+
+- Kandidaten: Haken „alle Gemeinden“ rechts oben im Kandidatenkasten. Er
+  ergänzt nach den eigenen Kandidaten die Personen anderer Gemeinden, mit
+  deren Kürzel: die aktiven Mitglieder der Gruppen, die beim gleichen Dienst
+  (nach erstem Wort) der anderen Gemeinden hinterlegt sind, ohne die an dem
+  Tag Abwesenden – auch an Tagen ohne Termin in der anderen Gemeinde. Erlaubt
+  ein Dienst in ChurchTools nur Personen aus seinen eigenen Gruppen, erscheint
+  stattdessen ein Hinweis. Die Einstellung wird im Browser gespeichert.
+- Jahresplan: Die Terminnamen sind Links und öffnen den Termin in ChurchTools
+  in einem neuen Tab; ein Klick neben den Namen (Uhrzeit) oder auf die
+  Personen wählt den Termin für die Planung aus.
+
+### Geändert
+
+- Kandidaten: Wer den Dienst im Termin schon hat, wird nicht angezeigt. Wer am
+  selben Tag einen anderen Dienst hat (in irgendeiner Gemeinde), ist grau und
+  bekommt die Dienstgruppe (erstes Wort) in Klammern angehängt, z. B.
+  „Person B (Ton)“. Wer für diesen Dienst im Termin schon angefragt war und
+  nicht zugesagt hat, steht wie in ChurchTools in Klammern, z. B.
+  „(Person F)“.
+- Werkzeugleiste: Die Auswahlliste „Dienst“ zeigt nur Dienste (nach erstem
+  Wort zusammengefasst), keine Dienstgruppen. „Aktuell“ statt „Heute“
+  (aktueller Monat bzw. aktuelles Jahr). „Monat“, „Liste“ und „Jahresplan“
+  sind eine Auswahlliste „Ansicht“. Der Abstand zwischen Kästchen und Text
+  entspricht einem Leerzeichen.
+- Jahresplan: Zeilen abwechselnd ohne Hintergrund und hellgrau (10 %
+  Schwarz), Gemeinden abwechselnd ohne Hintergrund und hellblau.
+
 ## [1.0.0.21] - 2026-11-30 13:43:48
 
 Erste stabile Version. Nutzt die Bibliothek `churchtools-utilities` v1.0.1.

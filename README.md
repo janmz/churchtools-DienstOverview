@@ -58,9 +58,10 @@ Upload the ZIP under **Administration → Erweiterungen → Erweiterung hochlade
 `https://<instance>/ccm/dienstoverview/`; who may see it is configured in
 ChurchTools.
 
-Usage: choose a category (section "Dienstgruppen") or a service (section
-"Dienste") in the list, switch months with ‹ ›, "nur offene" shows only events
-with open positions. The "Standorte" menu next to it filters like a
+Usage: choose a service in the list "Dienst" (services of all campuses merged
+by their first word, e.g. "Predigt"), switch months with ‹ › ("Aktuell" jumps
+to the current month or year), pick the view "Monat", "Liste" or "Jahresplan"
+in the list "Ansicht"; "nur offene" shows only events with open positions. The "Standorte" menu next to it filters like a
 spreadsheet filter: one checkbox per campus plus "Alle" (default) and "Keine".
 The event name opens ChurchTools service planning. Narrow screens (phones)
 start in list view; their calendar only shows the open count per day, a tap on
@@ -72,9 +73,11 @@ event of the selection, ‹ › switch years. Each campus has two columns: the
 event and the assigned persons. Persons are red when a position is open (the
 date then too, with the number of open positions in its corner), yellow when
 someone has not confirmed yet. Days without an event at a campus stay empty
-there. Campus names and the date column stay
-visible while scrolling; the plan opens at today's date. Clicking an event or
-its persons shows it in the planning panes. The annual plan loads twelve
+there. Rows alternate between no background and a light grey, campuses
+between no background and a light blue. Campus names and the date column
+stay visible while scrolling; the plan opens at today's date. The event name opens
+the event in ChurchTools in a new tab; clicking next to it (time) or on the
+persons shows it in the planning panes. The annual plan loads twelve
 months at once, so the first load takes a little longer.
 
 **Assigning services:** the screen is split – calendar or list on top, below
@@ -89,9 +92,21 @@ list scrolls.
 2. The service of the selected category is activated right away; after a
    short search ("Verfügbare Personen werden gesucht …") the right side shows
    the persons ChurchTools suggests for this service (members of the groups
-   connected to it). Persons absent at the event are left out; persons who
-   already serve that day are grey ("Macht schon … am selben Tag"). If an event has several services of
-   the selection, click a service or slot to switch.
+   connected to it). Persons absent at the event or already in this service
+   are left out. Persons who serve elsewhere that day are grey with the
+   service group in parentheses, e.g. "Person B (Ton)"; the tooltip names the
+   service. Persons who declined this service before are shown in
+   parentheses, e.g. "(Person F)", as in ChurchTools. If an event has several
+   services of the selection, click a service or slot to switch.
+   The option "alle Gemeinden" (top right) adds persons of other campuses,
+   marked with their campus: the active members of the groups connected to
+   the same service (by its first word) at the other campuses, without those
+   absent on that day. ChurchTools lists candidates only for services of the
+   event itself, so these come from group memberships and absences; that also
+   works on days without an event at the other campus. Services they do that
+   day come from the loaded events. Assigning such a person works and
+   ChurchTools sends the request – unless the service only allows its own
+   groups ("onlyAssignFromGroups"); then a note says so.
 3. Drag a person onto a slot – or tap it and then the slot (phones,
    keyboard). The person is **requested** (not yet confirmed); ChurchTools
    sends the request as usual.

@@ -24,13 +24,15 @@
 .dov-toolbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; margin-bottom: 8px; }
 .dov-field { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; color: var(--dov-muted); min-width: 0; }
 .dov-field select { font-size: 1rem; padding: 4px 8px; min-width: 12rem; max-width: 100%; color: #111827; }
-.dov-nav, .dov-views { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.dov-view-field select { min-width: 0; }
+.dov-nav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
 .dov button { font: inherit; cursor: pointer; border: 1px solid var(--dov-line); background: #fff; border-radius: 6px; padding: 4px 10px; min-height: 32px; }
 .dov button:hover { border-color: var(--dov-accent); }
 .dov button:focus-visible, .dov select:focus-visible, .dov input:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: 2px; }
-.dov-views button[aria-pressed="true"] { background: var(--dov-accent); border-color: var(--dov-accent); color: #fff; }
 .dov-month { margin-left: 8px; font-size: 1.05rem; min-width: 0; overflow-wrap: anywhere; }
-.dov-check { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+/* Space between box and text as wide as a space character. */
+.dov-check { display: flex; gap: .28em; align-items: center; min-height: 32px; }
+.dov-check input { margin: 0; }
 
 /* Campus filter: drop-down like a spreadsheet filter. */
 .dov-filter { position: relative; min-width: 0; }
@@ -162,6 +164,7 @@
 .dov .dov-cand { cursor: grab; min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .dov .dov-cand:active { cursor: grabbing; }
 .dov .dov-busy { color: var(--dov-muted); background: #f3f4f6; border-style: dashed; }
+.dov .dov-declined { color: var(--dov-muted); }
 .dov .dov-picked { background: var(--dov-accent); border-color: var(--dov-accent); color: #fff; }
 
 /* Confirmation dialog */
@@ -175,7 +178,14 @@
    Campus header and date column stay visible while scrolling. */
 .dov-year-wrap { min-width: 0; }
 .dov-year { border-collapse: separate; border-spacing: 0; font-size: .88rem; }
-.dov-year th, .dov-year td { border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); vertical-align: top; background: #fff; }
+.dov-year { background: #fff; }
+.dov-year th, .dov-year td { border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); vertical-align: top; }
+/* Stripes: every second row 90 % transparent black (as an overlay image, so
+   it also darkens coloured cells), every second campus light blue (not
+   yellow: that means "requested"). Sticky cells keep an opaque base colour. */
+.dov-year td.dov-yp-alt { background-color: rgb(59 130 246 / 15%); }
+.dov-year thead th.dov-yp-alt { background-image: linear-gradient(rgb(59 130 246 / 15%), rgb(59 130 246 / 15%)); }
+.dov-year tbody tr:nth-child(even) > * { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
 .dov-year thead th { position: sticky; top: 0; z-index: 4; background: #f9fafb; padding: 4px 8px; text-align: left; font-weight: 600;
     border-top: 1px solid var(--dov-line); white-space: nowrap; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
 .dov-year .dov-yp-date { position: sticky; left: 0; z-index: 3; background: #f9fafb; padding: 4px 8px; white-space: nowrap; text-align: left;
@@ -194,10 +204,14 @@
 .dov .dov-yp-ev + .dov-yp-ev { border-top: 1px dashed var(--dov-line); }
 .dov .dov-yp-ev:hover { box-shadow: inset 0 0 0 1px var(--dov-accent); }
 .dov .dov-yp-ev:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: -2px; }
-.dov .dov-yp-open { background: var(--dov-open-bg); }
-.dov .dov-yp-requested { background: var(--dov-req-bg); }
-.dov-year .dov-yp-cell-open { background: var(--dov-open-bg); }
-.dov-year .dov-yp-cell-requested { background: var(--dov-req-bg); }
+.dov .dov-yp-link { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--dov-line); text-underline-offset: 2px; }
+.dov .dov-yp-link:hover { color: var(--dov-accent); text-decoration-color: currentColor; }
+.dov .dov-yp-link:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: 1px; }
+/* The persons cell carries the colour; its event blocks stay transparent so
+   the row stripe shows through. */
+.dov .dov-yp-open, .dov .dov-yp-requested { background: transparent; }
+.dov-year td.dov-yp-cell-open { background-color: var(--dov-open-bg); }
+.dov-year td.dov-yp-cell-requested { background-color: var(--dov-req-bg); }
 .dov .dov-yp-selected { box-shadow: inset 0 0 0 2px var(--dov-accent); }
 .dov-yp-svc { display: block; }
 .dov-yp-gap { color: var(--dov-open); }
@@ -245,3 +259,9 @@
 @media (prefers-reduced-motion: reduce) {
     .dov .dov-searching::before { animation: none; }
 }
+
+/* Candidate pane header: title left, option "alle Gemeinden" top right. */
+.dov-cands-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.dov-cands-top .dov-cands-head { min-width: 0; overflow-wrap: anywhere; }
+.dov .dov-all-campuses { min-height: 0; font-size: .85rem; color: var(--dov-muted); white-space: nowrap; margin-left: auto; }
+.dov .dov-foreign .dov-campus { margin-left: 2px; }

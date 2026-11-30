@@ -10,12 +10,13 @@ import {
     formatMonth,
     formatTime,
     monthGrid,
+    servicePrefix,
     startOfDay,
     type CampusRef,
     type CandidateEntry,
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
-import { busyTooltip } from './assign';
+import { busyTooltip, type PlanCandidate } from './assign';
 import { eventState, eventUrl, totals, type Counts, type EventOverview, type Slot, type YearRow } from './overview';
 
 export type ViewMode = 'month' | 'list' | 'year';
@@ -121,29 +122,38 @@ const YEAR_DAY = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-di
  * Days without an event at a campus leave both cells empty and inert.
  * `upcomingKey` marks the row to scroll to (first day from today).
  */
-export function renderYear(rows: YearRow[], campuses: CampusRef[], selectedEventId: number | null, emptyText: string, upcomingKey: string | null = null): string {
+export function renderYear(rows: YearRow[], campuses: CampusRef[], baseUrl: string, selectedEventId: number | null, emptyText: string, upcomingKey: string | null = null): string {
     if (rows.length === 0 || campuses.length === 0) {
         return `<p class="dov-empty">${escapeHtml(emptyText)}</p>`;
     }
-    const head = campuses.map((c) => `<th scope="colgroup" colspan="2" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</th>`).join('');
+    // Every second campus is tinted (class dov-yp-alt) to tell the column
+    // pairs apart; rows alternate via CSS.
+    const alt = (i: number) => (i % 2 === 1 ? ' dov-yp-alt' : '');
+    const head = campuses.map((c, i) => `<th scope="colgroup" colspan="2" class="dov-yp-campus${alt(i)}" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</th>`).join('');
     const today = dayKey(startOfDay(new Date()));
     const body = rows
         .map((row) => {
             const cells = campuses
-                .map((c) => {
+                .map((c, i) => {
                     const list = row.cells.get(c.id) ?? [];
                     if (list.length === 0) {
-                        return '<td class="dov-yp-name"></td><td class="dov-yp-persons"></td>';
+                        return `<td class="dov-yp-name${alt(i)}"></td><td class="dov-yp-persons${alt(i)}"></td>`;
                     }
                     const block = (ev: EventOverview, content: string, extra: string) =>
                         `<button type="button" class="dov-yp-ev${extra}${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" title="${escapeHtml(`${ev.name}, ${formatTime(ev.start)} – planen`)}">${content}</button>`;
-                    const names = list.map((ev) => block(ev, `<span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> ${escapeHtml(ev.name)}`, '')).join('');
+                    // Name block: the name opens the event in ChurchTools in a
+                    // new tab; the rest of the block selects it for planning.
+                    // (A link must not sit inside a button, so this is a div;
+                    // the persons button next to it is the keyboard target.)
+                    const names = list
+                        .map((ev) => `<div class="dov-yp-ev${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" title="Termin planen"><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <a class="dov-yp-link" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_blank" rel="noopener noreferrer" data-action="open-link" title="${escapeHtml(`${ev.name} in ChurchTools öffnen (neuer Tab)`)}">${escapeHtml(ev.name)}</a></div>`)
+                        .join('');
                     const persons = list.map((ev) => block(ev, yearPersons(ev), ` dov-yp-${eventState(ev)}`)).join('');
                     // The cell takes the most urgent colour of its events, so
                     // it is filled completely even in taller rows.
                     const states = list.map(eventState);
                     const cellState = states.includes('open') ? 'open' : states.includes('requested') ? 'requested' : 'confirmed';
-                    return `<td class="dov-yp-name">${names}</td><td class="dov-yp-persons dov-yp-cell-${cellState}">${persons}</td>`;
+                    return `<td class="dov-yp-name${alt(i)}">${names}</td><td class="dov-yp-persons dov-yp-cell-${cellState}${alt(i)}">${persons}</td>`;
                 })
                 .join('');
             const classes = ['dov-yp-date', row.open ? 'dov-yp-date-open' : '', row.key === today ? 'dov-yp-today' : ''].filter(Boolean).join(' ');
@@ -204,26 +214,26 @@ const CATEGORY_GROUPS: { kind: ServiceCategory['kind']; label: string }[] = [
 export function renderToolbar(state: ViewState, categories: ServiceCategory[], campuses: CampusRef[], campusMenuOpen = false): string {
     const year = state.view === 'year';
     const option = (c: ServiceCategory) => `<option value="${escapeHtml(c.key)}"${c.key === state.categoryKey ? ' selected' : ''}>${escapeHtml(c.name)}</option>`;
-    // Two switchable kinds in one list: service groups, and services merged
-    // by their first word ("Predigt A", "Predigt B" → "Predigt").
-    const options = CATEGORY_GROUPS.map(({ kind, label }) => {
-        const items = categories.filter((c) => c.kind === kind).map(option).join('');
-        return items ? `<optgroup label="${label}">${items}</optgroup>` : '';
-    }).join('');
+    // The extension lists services merged by their first word ("Predigt A",
+    // "Predigt B" → "Predigt"). Service groups appear only when passed; with
+    // both kinds the list is split into sections.
+    const kinds = CATEGORY_GROUPS.filter(({ kind }) => categories.some((c) => c.kind === kind));
+    const options = kinds.length > 1
+        ? kinds.map(({ kind, label }) => `<optgroup label="${label}">${categories.filter((c) => c.kind === kind).map(option).join('')}</optgroup>`).join('')
+        : categories.map(option).join('');
+    const fieldLabel = kinds.length === 1 && kinds[0]?.kind === 'service' ? 'Dienst' : 'Dienstgruppe oder Dienst';
+    const view = (value: ViewMode, label: string) => `<option value="${value}"${state.view === value ? ' selected' : ''}>${label}</option>`;
     return `<div class="dov-toolbar">
-<label class="dov-field">Dienstgruppe oder Dienst
+<label class="dov-field">${fieldLabel}
 <select data-action="category">${options}</select></label>
 <div class="dov-nav" role="group" aria-label="Monat">
 <button type="button" data-action="prev" aria-label="${year ? 'Vorheriges Jahr' : 'Vorheriger Monat'}">‹</button>
-<button type="button" data-action="today">Heute</button>
+<button type="button" data-action="today" title="${year ? 'Aktuelles Jahr' : 'Aktueller Monat'}">Aktuell</button>
 <button type="button" data-action="next" aria-label="${year ? 'Nächstes Jahr' : 'Nächster Monat'}">›</button>
 <strong class="dov-month">${escapeHtml(year ? String(state.month.getFullYear()) : formatMonth(state.month))}</strong>
 </div>
-<div class="dov-views" role="group" aria-label="Ansicht">
-<button type="button" data-action="view" data-view="month" aria-pressed="${state.view === 'month'}">Monat</button>
-<button type="button" data-action="view" data-view="list" aria-pressed="${state.view === 'list'}">Liste</button>
-<button type="button" data-action="view" data-view="year" aria-pressed="${year}">Jahresplan</button>
-</div>
+<label class="dov-field dov-view-field">Ansicht
+<select data-action="view">${view('month', 'Monat')}${view('list', 'Liste')}${view('year', 'Jahresplan')}</select></label>
 <label class="dov-check"><input type="checkbox" data-action="only-open"${state.onlyOpen ? ' checked' : ''}> nur offene</label>
 ${campuses.length > 1 ? renderCampusFilter(state.hiddenCampusIds, campuses, campusMenuOpen) : ''}
 </div>`;
@@ -362,41 +372,61 @@ ${status}
 <div class="dov-dsvcs">${services || '<p class="dov-empty">Keine Dienste dieser Auswahl in diesem Termin.</p>'}</div>`;
 }
 
-/** What the candidate pane shows. */
+/** What the candidate pane shows; `allCampuses`: option "alle Gemeinden". */
 export type CandidatePane =
     | { state: 'none' }
-    | { state: 'loading'; serviceName: string }
-    | { state: 'error'; serviceName: string; message: string }
-    | { state: 'ready'; serviceName: string; entries: CandidateEntry[]; pickedPersonId: number | null };
+    | { state: 'loading'; serviceName: string; allCampuses: boolean }
+    | { state: 'error'; serviceName: string; message: string; allCampuses: boolean }
+    | { state: 'ready'; serviceName: string; entries: PlanCandidate[]; pickedPersonId: number | null; allCampuses: boolean; note?: string };
 
 /**
- * Persons who could do the selected service (absent persons are already
- * left out). Busy persons are grey with the tooltip "Macht schon … am
- * selben Tag". Entries can be dragged onto a slot or picked by click.
+ * Name of a candidate as shown: in parentheses after an earlier decline (as
+ * in ChurchTools), followed by the service groups (first word of the service
+ * names) the person already serves in that day, e.g. "(Person B) (Ton)".
+ */
+export function candidateLabel(entry: Pick<CandidateEntry, 'name' | 'busyWith' | 'declined'>): string {
+    const name = entry.declined ? `(${entry.name})` : entry.name;
+    const groups = [...new Set(entry.busyWith.map(servicePrefix).filter(Boolean))];
+    return groups.length ? `${name} (${groups.join(', ')})` : name;
+}
+
+/**
+ * Persons who could do the selected service (absent persons and persons
+ * already in the service are left out). Busy persons are grey with the
+ * service group in parentheses; earlier declines in parentheses. With "alle
+ * Gemeinden" persons of other campuses follow, marked with their campus.
+ * Entries can be dragged onto a slot or picked by click.
  */
 export function renderCandidates(pane: CandidatePane): string {
     if (pane.state === 'none') {
         return '<p class="dov-hint">Termin auswählen, um die verfügbaren Personen zu sehen.</p>';
     }
-    const head = `<h3 class="dov-cands-head">Mögliche Personen: ${escapeHtml(pane.serviceName)}</h3>`;
+    const head = `<div class="dov-cands-top"><h3 class="dov-cands-head">Mögliche Personen: ${escapeHtml(pane.serviceName)}</h3>
+<label class="dov-check dov-all-campuses" title="Auch Personen anderer Gemeinden anbieten (aus deren Termin am selben Tag)"><input type="checkbox" data-action="all-campuses"${pane.allCampuses ? ' checked' : ''}> alle Gemeinden</label></div>`;
     if (pane.state === 'loading') {
         return `${head}<p class="dov-empty dov-searching" role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>`;
     }
     if (pane.state === 'error') {
         return `${head}<div class="dov-error" role="alert">${escapeHtml(pane.message)}</div>`;
     }
+    const note = pane.note ? `<p class="dov-hint dov-note" role="note">${escapeHtml(pane.note)}</p>` : '';
     if (pane.entries.length === 0) {
-        return `${head}<p class="dov-empty">Keine Person verfügbar (abwesend, oder keine Gruppe mit diesem Dienst verbunden).</p>`;
+        return `${head}${note}<p class="dov-empty">Keine Person verfügbar (abwesend, oder keine Gruppe mit diesem Dienst verbunden).</p>`;
     }
     const items = pane.entries
         .map((entry) => {
             const picked = entry.personId === pane.pickedPersonId;
-            const tooltip = busyTooltip(entry.busyWith);
-            const classes = ['dov-cand', entry.busyWith.length ? 'dov-busy' : '', picked ? 'dov-picked' : ''].filter(Boolean).join(' ');
-            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${num(entry.personId)}" aria-pressed="${picked}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>${escapeHtml(entry.name)}</button></li>`;
+            const tooltip = [
+                entry.campus ? `Aus ${entry.campus.name}` : '',
+                entry.declined ? 'Hat für diesen Dienst schon einmal abgesagt' : '',
+                busyTooltip(entry.busyWith),
+            ].filter(Boolean).join('; ');
+            const classes = ['dov-cand', entry.busyWith.length ? 'dov-busy' : '', entry.declined ? 'dov-declined' : '', entry.campus ? 'dov-foreign' : '', picked ? 'dov-picked' : ''].filter(Boolean).join(' ');
+            const campus = entry.campus ? ` <span class="dov-campus">${escapeHtml(entry.campus.short)}</span>` : '';
+            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${num(entry.personId)}" aria-pressed="${picked}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>${escapeHtml(candidateLabel(entry))}${campus}</button></li>`;
         })
         .join('');
-    return `${head}<p class="dov-hint">Auf einen Platz ziehen – oder antippen und dann den Platz wählen. Die Person wird angefragt.</p><ul class="dov-cands">${items}</ul>`;
+    return `${head}<p class="dov-hint">Auf einen Platz ziehen – oder antippen und dann den Platz wählen. Die Person wird angefragt.</p>${note}<ul class="dov-cands">${items}</ul>`;
 }
 
 /** Warning shown in `npm run dev`: assignments change the real instance. */

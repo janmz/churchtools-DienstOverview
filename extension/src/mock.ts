@@ -21,12 +21,13 @@ const groups = [
 ];
 const services = [
     ...campuses.flatMap((c) => [
-        { id: 1000 + c.id, name: 'Ton', serviceGroupId: 100 + c.id, sortKey: 1 },
-        { id: 1100 + c.id, name: 'Licht', serviceGroupId: 100 + c.id, sortKey: 2 },
-        { id: 1200 + c.id, name: 'Stream', serviceGroupId: 100 + c.id, sortKey: 3 },
-        { id: 2000 + c.id, name: 'Lobpreisleitung', serviceGroupId: 200 + c.id, sortKey: 1 },
-        { id: 4000 + c.id, name: `Predigt ${c.shorty}`, serviceGroupId: 400 + c.id, sortKey: 1 },
-        { id: 4100 + c.id, name: `Moderation ${c.shorty}`, serviceGroupId: 400 + c.id, sortKey: 2 },
+        // groupIds: one sample group of helpers per campus (ID 50 + campus).
+        { id: 1000 + c.id, name: 'Ton', serviceGroupId: 100 + c.id, sortKey: 1, groupIds: [50 + c.id] },
+        { id: 1100 + c.id, name: 'Licht', serviceGroupId: 100 + c.id, sortKey: 2, groupIds: [50 + c.id] },
+        { id: 1200 + c.id, name: 'Stream', serviceGroupId: 100 + c.id, sortKey: 3, groupIds: [50 + c.id] },
+        { id: 2000 + c.id, name: 'Lobpreisleitung', serviceGroupId: 200 + c.id, sortKey: 1, groupIds: [50 + c.id] },
+        { id: 4000 + c.id, name: `Predigt ${c.shorty}`, serviceGroupId: 400 + c.id, sortKey: 1, groupIds: [50 + c.id] },
+        { id: 4100 + c.id, name: `Moderation ${c.shorty}`, serviceGroupId: 400 + c.id, sortKey: 2, groupIds: [50 + c.id] },
     ]),
     { id: 3000, name: 'Leitung', serviceGroupId: 300, sortKey: 1 },
 ];
@@ -44,7 +45,11 @@ function rand(seed: number): number {
 }
 
 function slots(eventId: number, serviceId: number, count: number): EventService[] {
-    return Array.from({ length: count }, (_, i) => {
+    // One earlier request per service that the person declined (invalid,
+    // not accepted); ChurchTools keeps such records.
+    const declinedBy = ((eventId + serviceId) % persons.length) + 1;
+    const declined: EventService = { id: eventId * 1_000_000 + serviceId * 10 + 9, serviceId, name: null, person: personRef(declinedBy), isValid: false, isAccepted: false, index: 0 };
+    return [declined, ...Array.from({ length: count }, (_, i) => {
         const id = eventId * 1_000_000 + serviceId * 10 + i; // unique per event, service and slot
         const override = assigned.get(id);
         if (override !== undefined) {
@@ -53,7 +58,7 @@ function slots(eventId: number, serviceId: number, count: number): EventService[
         const r = rand(eventId * 31 + serviceId * 7 + i);
         const person = r < 0.25 ? null : personRef((Math.floor(r * 100) % persons.length) + 1);
         return { id, serviceId, name: null, person, isValid: true, isAccepted: r > 0.45, index: i };
-    });
+    })];
 }
 
 function events(from: Date, to: Date): CtEvent[] {
@@ -92,14 +97,18 @@ function events(from: Date, to: Date): CtEvent[] {
 function candidates(eventId: number, serviceId: number): ServiceCandidate[] {
     const absent = (Math.floor(rand(eventId + serviceId) * 100) % persons.length) + 1;
     const elsewhere = (absent % persons.length) + 1;
-    return persons.map((_, index) => {
+    // Each campus (last digit of the service ID) has its own members, so the
+    // option "alle Gemeinden" adds persons; shared services offer everybody.
+    const campus = serviceId === 3000 ? 0 : serviceId % 10;
+    return persons.flatMap((_, index) => {
         const id = index + 1;
-        return {
+        if (campus !== 0 && (id + campus) % 3 === 0) return [];
+        return [{
             person: personRef(id),
             absences: id === absent ? [{ id: 1 }] : [],
             servicesOnSameDay: id === elsewhere ? [{ eventService: { serviceId: 1001, serviceName: 'Ton', isValid: true } }] : [],
             score: Math.floor(rand(id * 13 + serviceId) * 20),
-        };
+        }];
     });
 }
 
@@ -115,6 +124,19 @@ export const mockClient: CtClient = {
         if (uri === '/events') {
             const parse = (v: unknown) => new Date(`${String(v)}T00:00:00`);
             return Promise.resolve(events(parse(params?.from), parse(params?.to)) as T);
+        }
+        // Members of the sample group of campus (ID - 50): same rule as the candidates.
+        const group = /^\/groups\/(\d+)\/members$/.exec(uri);
+        if (group) {
+            const campus = Number(group[1]) - 50;
+            const members = persons.map((_, i) => i + 1).filter((id) => (id + campus) % 3 !== 0);
+            return Promise.resolve(members.map((id) => ({ personId: id, person: personRef(id), groupMemberStatus: 'active' })) as T);
+        }
+        // Person F is absent on every requested day.
+        const absence = /^\/persons\/(\d+)\/absences$/.exec(uri);
+        if (absence) {
+            const day = String(params?.from_date ?? '');
+            return Promise.resolve((absence[1] === '6' && day ? [{ startDate: day, endDate: day, startTime: null, endTime: null }] : []) as T);
         }
         const match = /^\/events\/(\d+)\/services\/(\d+)\/candidates$/.exec(uri);
         if (match) {

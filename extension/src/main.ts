@@ -14,9 +14,9 @@ import {
     addDays,
     addMonths,
     assignServiceRequest,
-    buildCategories,
     buildServiceCategories,
     candidateEntries,
+    categoryServiceIds,
     dayKey,
     displayName,
     endOfMonth,
@@ -25,6 +25,7 @@ import {
     loadCalendars,
     loadCampuses,
     loadEventsWithServices,
+    loadGroupCandidates,
     loadServiceCandidates,
     loadServiceGroups,
     loadServices,
@@ -32,13 +33,15 @@ import {
     startOfDay,
     startOfMonth,
     writePref,
+    type Absence,
     type CampusRef,
     type CandidateEntry,
     type CtClient,
     type CtEvent,
     type ServiceCategory,
+    type ServiceGroup,
 } from '@janmz/churchtools-utilities';
-import { defaultServiceId, planAssignment } from './assign';
+import { defaultServiceId, foreignGroups, mergeCandidates, planAssignment, type PlanCandidate } from './assign';
 import { buildOverview, buildYearRows, categoryCampuses, type EventOverview, type MasterData } from './overview';
 import {
     describeLoadError,
@@ -71,6 +74,8 @@ interface Prefs {
     hiddenCampusIds: number[];
     /** Share of the overview in the split screen (missing in older prefs). */
     split?: number;
+    /** Candidates of all campuses ("alle Gemeinden"; missing in older prefs). */
+    allCampuses?: boolean;
 }
 
 const isPrefs = (value: unknown): value is Prefs => {
@@ -132,16 +137,24 @@ let yearScrolled: string | null = null;
 let campusMenuOpen = false;
 /** Campuses of the current category (for "Keine"). */
 let currentCampuses: CampusRef[] = [];
-/** Candidate lists per "eventId:serviceId". */
-const candidateCache = new Map<string, { state: 'loading' } | { state: 'ready'; entries: CandidateEntry[] } | { state: 'error'; message: string }>();
+/** Candidate lists per "eventId:serviceId:own|all". */
+const candidateCache = new Map<string, { state: 'loading' } | { state: 'ready'; entries: PlanCandidate[]; note?: string } | { state: 'error'; message: string }>();
+/** Absences per "personId:YYYY-MM-DD" (option "alle Gemeinden"). */
+const absenceCache = new Map<string, Promise<Absence[]>>();
+/** Service groups (campus of a service) and the current selection. */
+let serviceGroups: ServiceGroup[] = [];
+let currentCategory: ServiceCategory | null = null;
+const candidateKey = (eventId: number, serviceId: number | null): string => `${eventId}:${serviceId}:${allCampuses ? 'all' : 'own'}`;
 
 const narrow = window.matchMedia('(max-width: 640px)');
 const prefs = readPref<Prefs>(PREF_KEY, { categoryKey: '', view: narrow.matches ? 'list' : 'month', onlyOpen: false, hiddenCampusIds: [] }, isPrefs);
 const state: ViewState = { ...prefs, month: startOfMonth(new Date()), selectedDay: null, selectedEventId: null };
+/** Option "alle Gemeinden" in the candidate pane. */
+let allCampuses = prefs.allCampuses === true;
 let split = clampSplit(prefs.split);
 
 function savePrefs(): void {
-    writePref(PREF_KEY, { categoryKey: state.categoryKey, view: state.view, onlyOpen: state.onlyOpen, hiddenCampusIds: state.hiddenCampusIds, split } satisfies Prefs);
+    writePref(PREF_KEY, { categoryKey: state.categoryKey, view: state.view, onlyOpen: state.onlyOpen, hiddenCampusIds: state.hiddenCampusIds, split, allCampuses } satisfies Prefs);
 }
 
 function monthKey(month: Date): string {
@@ -197,14 +210,14 @@ function candidatePane(ev: EventOverview | null): CandidatePane {
         return { state: 'none' };
     }
     const name = serviceName(selectedServiceId);
-    const entry = candidateCache.get(`${ev.eventId}:${selectedServiceId}`);
+    const entry = candidateCache.get(candidateKey(ev.eventId, selectedServiceId));
     if (!entry || entry.state === 'loading') {
-        return { state: 'loading', serviceName: name };
+        return { state: 'loading', serviceName: name, allCampuses };
     }
     if (entry.state === 'error') {
-        return { state: 'error', serviceName: name, message: entry.message };
+        return { state: 'error', serviceName: name, message: entry.message, allCampuses };
     }
-    return { state: 'ready', serviceName: name, entries: entry.entries, pickedPersonId };
+    return { state: 'ready', serviceName: name, entries: entry.entries, pickedPersonId, allCampuses, note: entry.note };
 }
 
 /** Renders the lower half (event details and candidates). */
@@ -223,17 +236,49 @@ function renderPlanning(): void {
     part('candidates').innerHTML = renderCandidates(candidatePane(ev));
 }
 
-/** Loads (once) the candidates of the selected service and re-renders. */
+/** Candidates of one service in one event, prepared for display. */
+async function candidatesOf(eventId: number, serviceId: number): Promise<CandidateEntry[]> {
+    const candidates = await loadServiceCandidates(api, eventId, serviceId);
+    const records = monthEvents.find((e) => e.id === eventId)?.eventServices ?? [];
+    return candidateEntries(candidates, records, serviceName, { eventId, serviceId });
+}
+
+/**
+ * Members of the other campuses' groups for the same service, with absences
+ * on the event's day ("alle Gemeinden"). Returns a note instead when
+ * ChurchTools only allows the service's own groups.
+ */
+async function foreignCandidates(ev: EventOverview, serviceId: number): Promise<{ foreign: Array<{ campus: CampusRef; entries: CandidateEntry[] }>; note?: string }> {
+    if (master.services.find((s) => s.id === serviceId)?.onlyAssignFromGroups) {
+        return { foreign: [], note: 'Dieser Dienst erlaubt in ChurchTools nur Personen aus seinen eigenen Gruppen.' };
+    }
+    const targets = currentCategory ? foreignGroups(master.services, [...categoryServiceIds(currentCategory, master.services)], ev.campus.id, serviceGroups, master.campuses) : [];
+    const foreign = await Promise.all(
+        targets.map(async (t) => ({ campus: t.campus, entries: candidateEntries(await loadGroupCandidates(api, t.groupIds, ev.start, absenceCache), [], serviceName) })),
+    );
+    return { foreign };
+}
+
+/**
+ * Loads (once) the candidates of the selected service and re-renders. With
+ * "alle Gemeinden" the members of the same service's groups at other campuses
+ * follow (from group memberships and absences, so it works on days without
+ * an event there).
+ */
 function loadCandidates(eventId: number, serviceId: number): void {
-    const key = `${eventId}:${serviceId}`;
+    const key = candidateKey(eventId, serviceId);
     if (candidateCache.has(key)) {
         return;
     }
     candidateCache.set(key, { state: 'loading' });
-    loadServiceCandidates(api, eventId, serviceId)
-        .then((candidates) => {
+    const ev = monthOverview.find((e) => e.eventId === eventId);
+    Promise.all([candidatesOf(eventId, serviceId), allCampuses && ev ? foreignCandidates(ev, serviceId) : Promise.resolve({ foreign: [], note: undefined })])
+        .then(([own, { foreign, note }]) => {
             const records = monthEvents.find((e) => e.id === eventId)?.eventServices ?? [];
-            candidateCache.set(key, { state: 'ready', entries: candidateEntries(candidates, records, serviceName) });
+            // Assignments of the day at all campuses (for "Macht schon …").
+            const day = ev ? dayKey(ev.start) : '';
+            const dayRecords = monthEvents.filter((e) => dayKey(new Date(e.startDate)) === day).flatMap((e) => e.eventServices ?? []);
+            candidateCache.set(key, { state: 'ready', entries: mergeCandidates(own, foreign, records, dayRecords, serviceId, serviceName), note });
         })
         .catch((error: unknown) => {
             const { message, hint } = describeLoadError(error, import.meta.env.DEV);
@@ -249,10 +294,11 @@ async function render(): Promise<void> {
     const category = categories.find((c) => c.key === savedKey) ?? categories[0];
     if (!category) {
         part('toolbar').innerHTML = '';
-        part('content').innerHTML = '<p class="dov-empty">Keine Dienstgruppen sichtbar. Für diese Ansicht sind Leserechte in der Dienstplanung nötig.</p>';
+        part('content').innerHTML = '<p class="dov-empty">Keine Dienste sichtbar. Für diese Ansicht sind Leserechte in der Dienstplanung nötig.</p>';
         return;
     }
     state.categoryKey = category.key;
+    currentCategory = category;
     const content = part('content');
     content.setAttribute('aria-busy', 'true');
 
@@ -297,7 +343,7 @@ async function render(): Promise<void> {
         const rows = buildYearRows(visible, shown.map((c) => c.id));
         const today = dayKey(startOfDay(new Date()));
         const upcoming = rows.find((row) => row.key >= today)?.key ?? null;
-        content.innerHTML = renderYear(rows, shown, state.selectedEventId, emptyText, upcoming);
+        content.innerHTML = renderYear(rows, shown, baseUrl, state.selectedEventId, emptyText, upcoming);
         const yearKey = `${category.key}:${state.month.getFullYear()}`;
         if (yearKey !== yearScrolled) {
             yearScrolled = yearKey;
@@ -365,7 +411,7 @@ async function assign(requestId: number, personId: number): Promise<void> {
     const ev = selectedEvent();
     const service = ev?.services.find((s) => s.serviceId === selectedServiceId);
     const slot = service?.slots.find((s) => s.requestId === requestId);
-    const entry = candidateCache.get(`${ev?.eventId}:${selectedServiceId}`);
+    const entry = ev ? candidateCache.get(candidateKey(ev.eventId, selectedServiceId)) : undefined;
     const candidate = entry?.state === 'ready' ? entry.entries.find((e) => e.personId === personId) : undefined;
     if (!ev || !service || !slot || !candidate || saving) {
         return;
@@ -453,9 +499,6 @@ root.addEventListener('click', (event) => {
         case 'today':
             update(() => { state.month = startOfMonth(new Date()); state.selectedDay = null; resetPlanning(); });
             break;
-        case 'view':
-            update(() => { state.view = target.dataset.view === 'list' || target.dataset.view === 'year' ? target.dataset.view : 'month'; });
-            break;
         case 'campus-all':
             update(() => { state.hiddenCampusIds = []; resetPlanningIfHidden(); });
             break;
@@ -505,7 +548,17 @@ root.addEventListener('click', (event) => {
 
 root.addEventListener('change', (event) => {
     const target = event.target as HTMLInputElement | HTMLSelectElement;
-    if (target.dataset.action === 'category') {
+    if (target.dataset.action === 'all-campuses') {
+        allCampuses = (target as HTMLInputElement).checked;
+        pickedPersonId = null;
+        savePrefs();
+        const ev = selectedEvent();
+        if (ev && selectedServiceId !== null) loadCandidates(ev.eventId, selectedServiceId);
+        renderPlanning();
+    } else if (target.dataset.action === 'view') {
+        const value = target.value;
+        update(() => { state.view = value === 'list' || value === 'year' ? value : 'month'; });
+    } else if (target.dataset.action === 'category') {
         update(() => { state.categoryKey = target.value; state.hiddenCampusIds = []; resetPlanning(); });
     } else if (target.dataset.action === 'toggle-campus') {
         const id = Number(target.dataset.campus);
@@ -646,7 +699,10 @@ async function start(): Promise<void> {
             loadCalendars(api).catch(() => []),
         ]);
         master = { services, campuses, calendars };
-        categories = [...buildCategories(groups), ...buildServiceCategories(services, groups)];
+        serviceGroups = groups;
+        // Only services merged by their first word ("Predigt A" … → "Predigt");
+        // a saved service-group choice falls back to the first service.
+        categories = buildServiceCategories(services, groups);
         await render();
     } catch (error) {
         showError(error);

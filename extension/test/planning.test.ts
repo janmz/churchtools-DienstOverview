@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { busyTooltip, defaultServiceId, planAssignment } from '../src/assign';
 import type { EventOverview, Slot } from '../src/overview';
-import { renderCandidates, renderEventDetail } from '../src/view';
+import { candidateLabel, renderCandidates, renderEventDetail } from '../src/view';
 
 const slot = (over: Partial<Slot>): Slot => ({ state: 'open', name: '', requestId: 55, personId: 0, ...over });
 const candidate = { personId: 3, name: 'Person C' };
@@ -77,15 +77,26 @@ describe('planning panes', () => {
             state: 'ready',
             serviceName: 'Predigt A',
             pickedPersonId: 2,
+            allCampuses: false,
             entries: [
-                { personId: 2, name: 'Person B', busyWith: [], score: 3 },
-                { personId: 4, name: 'Person "D"', busyWith: ['Ton'], score: 9 },
+                { personId: 2, name: 'Person B', busyWith: [], declined: false, score: 3 },
+                { personId: 4, name: 'Person "D"', busyWith: ['Ton A'], declined: false, score: 9 },
+                { personId: 5, name: 'Person E', busyWith: [], declined: true, score: 1 },
             ],
         });
         expect(html).toContain('draggable="true" class="dov-cand dov-picked" data-action="pick" data-person="2" aria-pressed="true">Person B<');
-        expect(html).toContain('class="dov-cand dov-busy" data-action="pick" data-person="4" aria-pressed="false" title="Macht schon Ton am selben Tag">Person &quot;D&quot;<');
-        expect(renderCandidates({ state: 'ready', serviceName: 'X', pickedPersonId: null, entries: [] })).toContain('Keine Person verfügbar');
+        // Busy elsewhere: service group (first word) appended, full name in the tooltip.
+        expect(html).toContain('class="dov-cand dov-busy" data-action="pick" data-person="4" aria-pressed="false" title="Macht schon Ton A am selben Tag">Person &quot;D&quot; (Ton)<');
+        // Declined before: name in parentheses, as in ChurchTools.
+        expect(html).toContain('class="dov-cand dov-declined" data-action="pick" data-person="5" aria-pressed="false" title="Hat für diesen Dienst schon einmal abgesagt">(Person E)<');
+        expect(renderCandidates({ state: 'ready', serviceName: 'X', pickedPersonId: null, entries: [], allCampuses: false })).toContain('Keine Person verfügbar');
         expect(renderCandidates({ state: 'none' })).toContain('Termin auswählen');
-        expect(renderCandidates({ state: 'loading', serviceName: 'Predigt A' })).toContain('role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>');
+        expect(renderCandidates({ state: 'loading', serviceName: 'Predigt A', allCampuses: true })).toContain('role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>');
+    });
+
+    it('labels candidates with declines and other services of the day', () => {
+        expect(candidateLabel({ name: 'Person A', busyWith: [], declined: false })).toBe('Person A');
+        expect(candidateLabel({ name: 'Person A', busyWith: ['Ton A', 'Ton B', 'Licht: C'], declined: false })).toBe('Person A (Ton, Licht)');
+        expect(candidateLabel({ name: 'Person A', busyWith: ['Moderation'], declined: true })).toBe('(Person A) (Moderation)');
     });
 });
