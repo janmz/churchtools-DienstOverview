@@ -67,6 +67,16 @@ start in list view; their calendar only shows the open count per day, a tap on
 a day lists its events below the calendar. The selection is stored in the browser
 (settings only, no personal data).
 
+**Annual plan ("Jahresplan"):** one row per day on which any campus has an
+event of the selection, ‹ › switch years. Each campus has two columns: the
+event and the assigned persons. Persons are red when a position is open (the
+date then too, with the number of open positions in its corner), yellow when
+someone has not confirmed yet. Days without an event at a campus stay empty
+there. Campus names and the date column stay
+visible while scrolling; the plan opens at today's date. Clicking an event or
+its persons shows it in the planning panes. The annual plan loads twelve
+months at once, so the first load takes a little longer.
+
 **Assigning services:** the screen is split – calendar or list on top, below
 the selected event (left) and the possible persons (right). The divider starts
 at two thirds for the overview and can be dragged (or moved with the arrow

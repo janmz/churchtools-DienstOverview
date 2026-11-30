@@ -16,9 +16,9 @@ import {
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
 import { busyTooltip } from './assign';
-import { eventUrl, totals, type Counts, type EventOverview, type Slot } from './overview';
+import { eventState, eventUrl, totals, type Counts, type EventOverview, type Slot, type YearRow } from './overview';
 
-export type ViewMode = 'month' | 'list';
+export type ViewMode = 'month' | 'list' | 'year';
 
 /** UI state that determines what is shown. */
 export interface ViewState {
@@ -95,6 +95,64 @@ export function renderList(events: EventOverview[], baseUrl: string, emptyText: 
         .join('');
 }
 
+/** Persons of an event in the annual plan; open positions read "offen". */
+function yearPersons(ev: EventOverview): string {
+    const prefix = ev.services.length > 1;
+    return ev.services
+        .map((svc) => {
+            const names = svc.slots
+                .map((slot) => {
+                    if (slot.state === 'open') return '<strong class="dov-yp-gap">offen</strong>';
+                    const name = escapeHtml(slot.name || 'besetzt');
+                    return slot.state === 'requested' ? `<span class="dov-yp-req" title="angefragt, noch nicht zugesagt">${name}</span>` : name;
+                })
+                .join(', ');
+            return `<span class="dov-yp-svc">${prefix ? `${escapeHtml(svc.name)}: ` : ''}${names}</span>`;
+        })
+        .join('');
+}
+
+const YEAR_DAY = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+
+/**
+ * Annual plan: one row per day on which any shown campus has an event, two
+ * columns per campus (event name, assigned persons). Persons are red when a
+ * position is open (the date too), yellow when someone has not confirmed.
+ * Days without an event at a campus leave both cells empty and inert.
+ * `upcomingKey` marks the row to scroll to (first day from today).
+ */
+export function renderYear(rows: YearRow[], campuses: CampusRef[], selectedEventId: number | null, emptyText: string, upcomingKey: string | null = null): string {
+    if (rows.length === 0 || campuses.length === 0) {
+        return `<p class="dov-empty">${escapeHtml(emptyText)}</p>`;
+    }
+    const head = campuses.map((c) => `<th scope="colgroup" colspan="2" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</th>`).join('');
+    const today = dayKey(startOfDay(new Date()));
+    const body = rows
+        .map((row) => {
+            const cells = campuses
+                .map((c) => {
+                    const list = row.cells.get(c.id) ?? [];
+                    if (list.length === 0) {
+                        return '<td class="dov-yp-name"></td><td class="dov-yp-persons"></td>';
+                    }
+                    const block = (ev: EventOverview, content: string, extra: string) =>
+                        `<button type="button" class="dov-yp-ev${extra}${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" title="${escapeHtml(`${ev.name}, ${formatTime(ev.start)} – planen`)}">${content}</button>`;
+                    const names = list.map((ev) => block(ev, `<span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> ${escapeHtml(ev.name)}`, '')).join('');
+                    const persons = list.map((ev) => block(ev, yearPersons(ev), ` dov-yp-${eventState(ev)}`)).join('');
+                    // The cell takes the most urgent colour of its events, so
+                    // it is filled completely even in taller rows.
+                    const states = list.map(eventState);
+                    const cellState = states.includes('open') ? 'open' : states.includes('requested') ? 'requested' : 'confirmed';
+                    return `<td class="dov-yp-name">${names}</td><td class="dov-yp-persons dov-yp-cell-${cellState}">${persons}</td>`;
+                })
+                .join('');
+            const classes = ['dov-yp-date', row.open ? 'dov-yp-date-open' : '', row.key === today ? 'dov-yp-today' : ''].filter(Boolean).join(' ');
+            return `<tr data-day="${escapeHtml(row.key)}"${row.key === upcomingKey ? ' data-upcoming' : ''}><th scope="row" class="${classes}">${escapeHtml(YEAR_DAY.format(row.date))}${row.openCount ? `<span class="dov-yp-count" title="${row.openCount} offene ${row.openCount === 1 ? 'Position' : 'Positionen'}">${row.openCount}</span>` : ''}</th>${cells}</tr>`;
+        })
+        .join('');
+    return `<div class="dov-year-wrap"><table class="dov-year"><thead><tr><th scope="col" class="dov-yp-date">Datum</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 /** Month grid; each day shows its events compactly and is selectable. */
 export function renderMonth(state: ViewState, events: EventOverview[], baseUrl: string): string {
     const byDay = new Map<string, EventOverview[]>();
@@ -144,6 +202,7 @@ const CATEGORY_GROUPS: { kind: ServiceCategory['kind']; label: string }[] = [
 
 /** Toolbar with category, navigation, view and filters. */
 export function renderToolbar(state: ViewState, categories: ServiceCategory[], campuses: CampusRef[], campusMenuOpen = false): string {
+    const year = state.view === 'year';
     const option = (c: ServiceCategory) => `<option value="${escapeHtml(c.key)}"${c.key === state.categoryKey ? ' selected' : ''}>${escapeHtml(c.name)}</option>`;
     // Two switchable kinds in one list: service groups, and services merged
     // by their first word ("Predigt A", "Predigt B" → "Predigt").
@@ -155,14 +214,15 @@ export function renderToolbar(state: ViewState, categories: ServiceCategory[], c
 <label class="dov-field">Dienstgruppe oder Dienst
 <select data-action="category">${options}</select></label>
 <div class="dov-nav" role="group" aria-label="Monat">
-<button type="button" data-action="prev" aria-label="Vorheriger Monat">‹</button>
+<button type="button" data-action="prev" aria-label="${year ? 'Vorheriges Jahr' : 'Vorheriger Monat'}">‹</button>
 <button type="button" data-action="today">Heute</button>
-<button type="button" data-action="next" aria-label="Nächster Monat">›</button>
-<strong class="dov-month">${escapeHtml(formatMonth(state.month))}</strong>
+<button type="button" data-action="next" aria-label="${year ? 'Nächstes Jahr' : 'Nächster Monat'}">›</button>
+<strong class="dov-month">${escapeHtml(year ? String(state.month.getFullYear()) : formatMonth(state.month))}</strong>
 </div>
 <div class="dov-views" role="group" aria-label="Ansicht">
 <button type="button" data-action="view" data-view="month" aria-pressed="${state.view === 'month'}">Monat</button>
 <button type="button" data-action="view" data-view="list" aria-pressed="${state.view === 'list'}">Liste</button>
+<button type="button" data-action="view" data-view="year" aria-pressed="${year}">Jahresplan</button>
 </div>
 <label class="dov-check"><input type="checkbox" data-action="only-open"${state.onlyOpen ? ' checked' : ''}> nur offene</label>
 ${campuses.length > 1 ? renderCampusFilter(state.hiddenCampusIds, campuses, campusMenuOpen) : ''}

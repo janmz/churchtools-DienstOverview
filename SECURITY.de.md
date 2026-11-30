@@ -4,8 +4,8 @@
 
 | Version | Unterstützt |
 | --- | --- |
-| 0.3.x | ja |
-| < 0.3 | nein |
+| 1.0.x | ja |
+| < 1.0 | nein |
 
 ## Schwachstellen melden
 

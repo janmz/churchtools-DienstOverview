@@ -3,6 +3,36 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [1.0.0.21] - 2026-11-30 13:43:48
+
+Erste stabile Version. Nutzt die Bibliothek `churchtools-utilities` v1.0.1.
+
+### Neu
+
+- Erweiterung: dritte Ansicht „Jahresplan“ – eine Zeile je Tag, an dem in
+  irgendeiner Gemeinde ein Termin der Auswahl liegt, je Gemeinde eine Spalte
+  mit dem Termin und eine mit den eingeteilten Personen. Offene Positionen
+  färben die Personen und das Datum rot (mit der Zahl der offenen Positionen
+  rechts unten in der Datumszelle), unbestätigte Anfragen gelb; Tage ohne
+  Termin in einer Gemeinde bleiben dort leer und sind nicht anklickbar.
+  Gemeindenamen und Datumsspalte bleiben beim Blättern stehen, der Plan
+  öffnet beim heutigen Datum, ‹ › wechselt das Jahr. Ein Klick auf Termin oder
+  Personen zeigt den Termin in der Planung. Standortfilter und „nur offene“
+  gelten auch hier.
+
+### Behoben
+
+- Nach dem Einteilen werden auch die Nachbarmonate neu geladen (ihre
+  Zusatztage können den Termin enthalten).
+- CI: `extension/package-lock.json` um die fehlenden optionalen Einträge
+  `@emnapi/core`/`@emnapi/runtime` 2.0.0-beta.2 ergänzt; `npm ci` mit dem
+  npm 10 von Node 22 brach sonst mit „Missing … from lock file“ ab (lokal mit
+  npm 11 unauffällig). Release-Workflow nutzt die Bibliothek `v1.0.1`.
+
+### Sicherheit
+
+- SECURITY: unterstützt wird 1.0.x.
+
 ## [0.3.3.17] - 2026-11-30 10:27:33
 
 ### Geändert

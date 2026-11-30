@@ -68,8 +68,19 @@ wechseln, „nur offene“ zeigt nur Termine mit offenen Positionen. Das Menü
 „Alle“ (voreingestellt) und „Keine“. Der Terminname führt in die Dienstplanung
 von ChurchTools. Auf schmalen Bildschirmen (Smartphone) ist die Listenansicht
 voreingestellt; der Kalender zeigt dort nur die offenen Plätze je Tag, ein
-Tippen auf einen Tag listet seine Termine unter dem Kalender auf. Die Auswahl wird im Browser
-gespeichert (nur Einstellungen, keine Personendaten).
+Tippen auf einen Tag listet seine Termine unter dem Kalender auf. Die Auswahl
+wird im Browser gespeichert (nur Einstellungen, keine Personendaten).
+
+**Jahresplan:** eine Zeile für jeden Tag, an dem in irgendeiner Gemeinde ein
+Termin der Auswahl liegt, ‹ › wechselt das Jahr. Je Gemeinde gibt es zwei
+Spalten: den Termin und die eingeteilten Personen. Die Personen sind rot, wenn
+eine Position offen ist (dann auch das Datum, mit der Zahl der offenen
+Positionen in der Ecke), gelb, wenn jemand noch nicht
+zugesagt hat. Hat eine Gemeinde an dem Tag keinen Termin, bleiben ihre Spalten
+leer. Gemeindenamen und Datumsspalte bleiben beim Blättern stehen; der Plan
+öffnet beim heutigen Datum. Ein Klick auf Termin oder Personen zeigt den
+Termin in der Planung darunter. Der Jahresplan lädt zwölf Monate auf einmal;
+das erste Laden dauert daher etwas länger.
 
 **Dienste einteilen:** Der Bildschirm ist geteilt – oben Kalender oder Liste,
 darunter links der gewählte Termin, rechts die möglichen Personen. Der Trenner

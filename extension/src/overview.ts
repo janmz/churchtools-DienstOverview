@@ -7,10 +7,12 @@
 import {
     campusResolver,
     categoryServiceIds,
+    dayKey,
     displayName,
     domainId,
     slotDisplayName,
     slotState,
+    startOfDay,
     type Calendar,
     type Campus,
     type CampusRef,
@@ -156,4 +158,50 @@ export function categoryCampuses(category: ServiceCategory, master: MasterData, 
 /** Link to an event in ChurchTools service planning. */
 export function eventUrl(baseUrl: string, eventId: number): string {
     return `${baseUrl.replace(/\/+$/, '')}/?q=churchservice&id=${eventId}`;
+}
+
+/** One row of the annual plan: a day with events at one or more campuses. */
+export interface YearRow {
+    /** Day key YYYY-MM-DD (local time). */
+    key: string;
+    date: Date;
+    /** Events of the day per campus ID (only the given campuses). */
+    cells: Map<number, EventOverview[]>;
+    /** At least one event of the day has an open position. */
+    open: boolean;
+    /** Open positions of the day (all shown campuses). */
+    openCount: number;
+}
+
+/**
+ * Groups events into the rows of the annual plan: one row per day on which
+ * at least one of `campusIds` has an event, in date order. Days without any
+ * event get no row; campuses without an event on that day get no cell entry.
+ */
+export function buildYearRows(events: EventOverview[], campusIds: number[]): YearRow[] {
+    const wanted = new Set(campusIds);
+    const rows = new Map<string, YearRow>();
+    for (const ev of events) {
+        if (!wanted.has(ev.campus.id)) continue;
+        const key = dayKey(ev.start);
+        let row = rows.get(key);
+        if (!row) {
+            row = { key, date: startOfDay(ev.start), cells: new Map(), open: false, openCount: 0 };
+            rows.set(key, row);
+        }
+        row.cells.set(ev.campus.id, [...(row.cells.get(ev.campus.id) ?? []), ev]);
+        row.open ||= ev.counts.open > 0;
+        row.openCount += ev.counts.open;
+    }
+    return [...rows.values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/**
+ * Colour of an event in the annual plan: "open" when a position has nobody
+ * (red), "requested" when someone has not confirmed yet (yellow), otherwise
+ * "confirmed".
+ */
+export function eventState(ev: EventOverview): SlotState {
+    if (ev.counts.open > 0) return 'open';
+    return ev.counts.requested > 0 ? 'requested' : 'confirmed';
 }

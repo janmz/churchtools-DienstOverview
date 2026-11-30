@@ -17,6 +17,7 @@ import {
     buildCategories,
     buildServiceCategories,
     candidateEntries,
+    dayKey,
     displayName,
     endOfMonth,
     escapeHtml,
@@ -28,6 +29,7 @@ import {
     loadServiceGroups,
     loadServices,
     readPref,
+    startOfDay,
     startOfMonth,
     writePref,
     type CampusRef,
@@ -37,7 +39,7 @@ import {
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
 import { defaultServiceId, planAssignment } from './assign';
-import { buildOverview, categoryCampuses, type EventOverview, type MasterData } from './overview';
+import { buildOverview, buildYearRows, categoryCampuses, type EventOverview, type MasterData } from './overview';
 import {
     describeLoadError,
     eventLabel,
@@ -49,6 +51,7 @@ import {
     renderMonth,
     renderSummary,
     renderToolbar,
+    renderYear,
     type CandidatePane,
     type StatusMessage,
     type ViewMode,
@@ -72,7 +75,7 @@ interface Prefs {
 
 const isPrefs = (value: unknown): value is Prefs => {
     const v = value as Partial<Prefs> | null;
-    return !!v && typeof v.categoryKey === 'string' && (v.view === 'month' || v.view === 'list') && typeof v.onlyOpen === 'boolean' && Array.isArray(v.hiddenCampusIds);
+    return !!v && typeof v.categoryKey === 'string' && (v.view === 'month' || v.view === 'list' || v.view === 'year') && typeof v.onlyOpen === 'boolean' && Array.isArray(v.hiddenCampusIds);
 };
 
 const root = document.querySelector<HTMLDivElement>('#app');
@@ -123,6 +126,8 @@ let pickedPersonId: number | null = null;
 let draggedPersonId: number | null = null;
 let status: StatusMessage | null = null;
 let saving = false;
+/** Category and year the annual plan was last scrolled for (to today). */
+let yearScrolled: string | null = null;
 /** Campus filter menu open (survives re-rendering the toolbar). */
 let campusMenuOpen = false;
 /** Campuses of the current category (for "Keine"). */
@@ -156,6 +161,15 @@ function eventsOfMonth(month: Date): Promise<CtEvent[]> {
         eventCache.set(key, pending);
     }
     return pending;
+}
+
+/**
+ * Loads the events of a calendar year (twelve cached month requests); events
+ * near month borders come twice because of the extra days and are merged.
+ */
+async function eventsOfYear(year: number): Promise<CtEvent[]> {
+    const months = await Promise.all(Array.from({ length: 12 }, (_, m) => eventsOfMonth(new Date(year, m, 1))));
+    return [...new Map(months.flat().map((ev) => [ev.id, ev])).values()];
 }
 
 function showError(error: unknown): void {
@@ -244,7 +258,7 @@ async function render(): Promise<void> {
 
     let events: CtEvent[];
     try {
-        events = await eventsOfMonth(state.month);
+        events = state.view === 'year' ? await eventsOfYear(state.month.getFullYear()) : await eventsOfMonth(state.month);
     } catch (error) {
         if (token === renderToken) showError(error);
         return;
@@ -253,9 +267,11 @@ async function render(): Promise<void> {
         return; // a newer render started meanwhile
     }
 
-    const first = startOfMonth(state.month);
-    const last = endOfMonth(state.month);
-    const inMonth = (d: Date) => d >= first && d < addDays(last, 1);
+    // Shown period: the month, or the whole year in the annual plan.
+    const yearView = state.view === 'year';
+    const first = yearView ? new Date(state.month.getFullYear(), 0, 1) : startOfMonth(state.month);
+    const end = yearView ? new Date(state.month.getFullYear() + 1, 0, 1) : addDays(endOfMonth(state.month), 1);
+    const inMonth = (d: Date) => d >= first && d < end;
     const all = buildOverview(events, master, category).filter((ev) => inMonth(ev.start));
     const campuses = categoryCampuses(category, master, all);
     const filtered = campuses.some((c) => state.hiddenCampusIds.includes(c.id));
@@ -274,10 +290,40 @@ async function render(): Promise<void> {
     part('toolbar').innerHTML = renderToolbar(state, categories, campuses, campusMenuOpen);
     if (focused) part('toolbar').querySelector<HTMLElement>(focused)?.focus();
     part('summary').innerHTML = renderSummary(visible);
-    const emptyText = state.onlyOpen ? 'Keine offenen Positionen in diesem Monat.' : 'Keine Termine mit Diensten dieser Auswahl in diesem Monat.';
-    content.innerHTML = state.view === 'month' ? renderMonth(state, visible, baseUrl) : renderList(visible, baseUrl, emptyText, state.selectedEventId);
+    const period = yearView ? 'in diesem Jahr' : 'in diesem Monat';
+    const emptyText = state.onlyOpen ? `Keine offenen Positionen ${period}.` : `Keine Termine mit Diensten dieser Auswahl ${period}.`;
+    if (yearView) {
+        const shown = campuses.filter((c) => !state.hiddenCampusIds.includes(c.id));
+        const rows = buildYearRows(visible, shown.map((c) => c.id));
+        const today = dayKey(startOfDay(new Date()));
+        const upcoming = rows.find((row) => row.key >= today)?.key ?? null;
+        content.innerHTML = renderYear(rows, shown, state.selectedEventId, emptyText, upcoming);
+        const yearKey = `${category.key}:${state.month.getFullYear()}`;
+        if (yearKey !== yearScrolled) {
+            yearScrolled = yearKey;
+            scrollYearTo(upcoming);
+        }
+    } else {
+        yearScrolled = null;
+        content.innerHTML = state.view === 'month' ? renderMonth(state, visible, baseUrl) : renderList(visible, baseUrl, emptyText, state.selectedEventId);
+    }
     content.setAttribute('aria-busy', 'false');
     renderPlanning();
+}
+
+/**
+ * Scrolls the annual plan so that the row of `key` (first day from today)
+ * sits right below the sticky campus header; without a key to the top.
+ */
+function scrollYearTo(key: string | null): void {
+    const wrap = part('content').querySelector<HTMLElement>('.dov-year-wrap');
+    if (!wrap) return;
+    // Phones scroll the table itself, wide screens the overview pane.
+    const scroller = getComputedStyle(wrap).overflowY === 'auto' ? wrap : wrap.closest<HTMLElement>('.dov-top-body');
+    if (!scroller) return;
+    const row = key ? wrap.querySelector<HTMLElement>(`tr[data-day="${key}"]`) : null;
+    const headHeight = wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    scroller.scrollTop = row ? scroller.scrollTop + row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - headHeight : 0;
 }
 
 function update(change: () => void): void {
@@ -342,8 +388,9 @@ async function assign(requestId: number, personId: number): Promise<void> {
         saved = true;
         status = { kind: 'info', text: `${candidate.name} ist für ${service.name} eingeteilt und wird angefragt.` };
         pickedPersonId = null;
-        // Reload the month and the candidates of this event (busy hints change).
-        eventCache.delete(monthKey(state.month));
+        // Reload the event's month (and the neighbours, whose extra days may
+        // contain it) and the candidates of this event (busy hints change).
+        for (const offset of [-1, 0, 1]) eventCache.delete(monthKey(addMonths(startOfMonth(ev.start), offset)));
         for (const key of [...candidateCache.keys()]) {
             if (key.startsWith(`${ev.eventId}:`)) candidateCache.delete(key);
         }
@@ -398,16 +445,16 @@ root.addEventListener('click', (event) => {
     }
     switch (target.dataset.action) {
         case 'prev':
-            update(() => { state.month = addMonths(state.month, -1); state.selectedDay = null; resetPlanning(); });
+            update(() => { state.month = addMonths(state.month, state.view === 'year' ? -12 : -1); state.selectedDay = null; resetPlanning(); });
             break;
         case 'next':
-            update(() => { state.month = addMonths(state.month, 1); state.selectedDay = null; resetPlanning(); });
+            update(() => { state.month = addMonths(state.month, state.view === 'year' ? 12 : 1); state.selectedDay = null; resetPlanning(); });
             break;
         case 'today':
             update(() => { state.month = startOfMonth(new Date()); state.selectedDay = null; resetPlanning(); });
             break;
         case 'view':
-            update(() => { state.view = target.dataset.view === 'list' ? 'list' : 'month'; });
+            update(() => { state.view = target.dataset.view === 'list' || target.dataset.view === 'year' ? target.dataset.view : 'month'; });
             break;
         case 'campus-all':
             update(() => { state.hiddenCampusIds = []; resetPlanningIfHidden(); });

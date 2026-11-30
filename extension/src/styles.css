@@ -171,6 +171,38 @@
 .dov-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .dov .dov-danger { background: var(--dov-open); border-color: var(--dov-open); color: #fff; }
 
+/* Annual plan: one row per day, two columns per campus (event, persons).
+   Campus header and date column stay visible while scrolling. */
+.dov-year-wrap { min-width: 0; }
+.dov-year { border-collapse: separate; border-spacing: 0; font-size: .88rem; }
+.dov-year th, .dov-year td { border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); vertical-align: top; background: #fff; }
+.dov-year thead th { position: sticky; top: 0; z-index: 4; background: #f9fafb; padding: 4px 8px; text-align: left; font-weight: 600;
+    border-top: 1px solid var(--dov-line); white-space: nowrap; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; }
+.dov-year .dov-yp-date { position: sticky; left: 0; z-index: 3; background: #f9fafb; padding: 4px 8px; white-space: nowrap; text-align: left;
+    font-weight: 600; border-left: 1px solid var(--dov-line); }
+.dov-year thead .dov-yp-date { z-index: 5; }
+.dov-year .dov-yp-date-open { background: var(--dov-open); color: #fff; padding-right: 26px; }
+/* Number of open positions in the bottom right corner of the date cell
+   (a sticky cell is the containing block of its absolute children). */
+.dov-yp-count { position: absolute; right: 3px; bottom: 2px; min-width: 1.3em; padding: 0 4px; border-radius: 999px;
+    background: #fff; color: var(--dov-open); font-size: .75rem; font-weight: 700; line-height: 1.35; text-align: center; }
+.dov-year .dov-yp-today { box-shadow: inset 4px 0 0 var(--dov-accent); }
+.dov-year .dov-yp-name { min-width: 9rem; max-width: 16rem; padding: 0; }
+.dov-year .dov-yp-persons { min-width: 10rem; max-width: 20rem; padding: 0; }
+.dov .dov-yp-ev { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 3px 8px; cursor: pointer; min-width: 0;
+    overflow-wrap: anywhere; line-height: 1.35; }
+.dov .dov-yp-ev + .dov-yp-ev { border-top: 1px dashed var(--dov-line); }
+.dov .dov-yp-ev:hover { box-shadow: inset 0 0 0 1px var(--dov-accent); }
+.dov .dov-yp-ev:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: -2px; }
+.dov .dov-yp-open { background: var(--dov-open-bg); }
+.dov .dov-yp-requested { background: var(--dov-req-bg); }
+.dov-year .dov-yp-cell-open { background: var(--dov-open-bg); }
+.dov-year .dov-yp-cell-requested { background: var(--dov-req-bg); }
+.dov .dov-yp-selected { box-shadow: inset 0 0 0 2px var(--dov-accent); }
+.dov-yp-svc { display: block; }
+.dov-yp-gap { color: var(--dov-open); }
+.dov-yp-req { color: var(--dov-req); text-decoration: underline dashed; }
+
 /* Medium screens: details and persons below each other. */
 @media (max-width: 900px) {
     .dov-bottom { grid-template-columns: minmax(0, 1fr); overflow: auto; }
@@ -183,6 +215,7 @@
 @media (max-width: 640px) {
     .dov-split { display: block; height: auto; min-height: 0; }
     .dov-splitter { display: none; }
+    .dov-year-wrap { overflow: auto; max-height: 75vh; max-height: 75dvh; }
     .dov-pane { overflow: visible; }
     .dov-bottom { margin-top: 12px; overflow: visible; }
     .dov-dsvc { grid-template-columns: minmax(0, 1fr); }
