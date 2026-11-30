@@ -30,12 +30,13 @@ import {
     readPref,
     startOfMonth,
     writePref,
+    type CampusRef,
     type CandidateEntry,
     type CtClient,
     type CtEvent,
     type ServiceCategory,
 } from '@janmz/churchtools-utilities';
-import { planAssignment } from './assign';
+import { defaultServiceId, planAssignment } from './assign';
 import { buildOverview, categoryCampuses, type EventOverview, type MasterData } from './overview';
 import {
     describeLoadError,
@@ -53,6 +54,7 @@ import {
     type ViewMode,
     type ViewState,
 } from './view';
+import { clampSplit, SPLIT_DEFAULT, SPLIT_MAX, SPLIT_MIN, SPLIT_STEP, splitFromPointer } from './split';
 import './styles.css';
 
 const PREF_KEY = `dienstoverview:${import.meta.env.VITE_KEY ?? 'dev'}:prefs`;
@@ -64,6 +66,8 @@ interface Prefs {
     view: ViewMode;
     onlyOpen: boolean;
     hiddenCampusIds: number[];
+    /** Share of the overview in the split screen (missing in older prefs). */
+    split?: number;
 }
 
 const isPrefs = (value: unknown): value is Prefs => {
@@ -78,12 +82,15 @@ if (!root) {
 root.innerHTML = `<div class="dov">
 <h2 class="dov-title">Dienstübersicht <small class="dov-version">v${escapeHtml(__APP_VERSION__)}</small></h2>
 <div data-part="devwarn"></div>
-<div class="dov-split">
-<section class="dov-pane dov-top" aria-label="Übersicht">
-<div data-part="toolbar"></div><div data-part="summary"></div>
+<div class="dov-split" data-part="split">
+<section class="dov-top" aria-label="Übersicht">
+<div class="dov-top-head"><div data-part="toolbar"></div><div data-part="summary"></div></div>
+<div class="dov-pane dov-top-body">
 <div data-part="content" aria-busy="true"><p class="dov-empty">Lade Daten …</p></div>
 <div data-part="legend">${renderLegend()}</div>
+</div>
 </section>
+<div class="dov-splitter" data-part="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Aufteilung zwischen Übersicht und Planung" aria-valuemin="${SPLIT_MIN * 100}" aria-valuemax="${SPLIT_MAX * 100}" title="Ziehen, um die Aufteilung zu ändern (Doppelklick: zurücksetzen)"></div>
 <div class="dov-bottom">
 <section class="dov-pane dov-details" data-part="details" aria-label="Termin planen" aria-live="polite"></section>
 <aside class="dov-pane dov-candidates" data-part="candidates" aria-label="Mögliche Personen"></aside>
@@ -116,15 +123,20 @@ let pickedPersonId: number | null = null;
 let draggedPersonId: number | null = null;
 let status: StatusMessage | null = null;
 let saving = false;
+/** Campus filter menu open (survives re-rendering the toolbar). */
+let campusMenuOpen = false;
+/** Campuses of the current category (for "Keine"). */
+let currentCampuses: CampusRef[] = [];
 /** Candidate lists per "eventId:serviceId". */
 const candidateCache = new Map<string, { state: 'loading' } | { state: 'ready'; entries: CandidateEntry[] } | { state: 'error'; message: string }>();
 
 const narrow = window.matchMedia('(max-width: 640px)');
 const prefs = readPref<Prefs>(PREF_KEY, { categoryKey: '', view: narrow.matches ? 'list' : 'month', onlyOpen: false, hiddenCampusIds: [] }, isPrefs);
 const state: ViewState = { ...prefs, month: startOfMonth(new Date()), selectedDay: null, selectedEventId: null };
+let split = clampSplit(prefs.split);
 
 function savePrefs(): void {
-    writePref(PREF_KEY, { categoryKey: state.categoryKey, view: state.view, onlyOpen: state.onlyOpen, hiddenCampusIds: state.hiddenCampusIds } satisfies Prefs);
+    writePref(PREF_KEY, { categoryKey: state.categoryKey, view: state.view, onlyOpen: state.onlyOpen, hiddenCampusIds: state.hiddenCampusIds, split } satisfies Prefs);
 }
 
 function monthKey(month: Date): string {
@@ -187,6 +199,12 @@ function renderPlanning(): void {
     if (ev && selectedServiceId !== null && !ev.services.some((s) => s.serviceId === selectedServiceId)) {
         selectedServiceId = null; // service not part of this event/selection
     }
+    if (ev && selectedServiceId === null) {
+        // The category has (normally) one service per event: activate it and
+        // search the candidates in the background right away.
+        selectedServiceId = defaultServiceId(ev);
+        if (selectedServiceId !== null) loadCandidates(ev.eventId, selectedServiceId);
+    }
     part('details').innerHTML = renderEventDetail(ev, { baseUrl, selectedServiceId, pickedPersonId, status });
     part('candidates').innerHTML = renderCandidates(candidatePane(ev));
 }
@@ -240,14 +258,21 @@ async function render(): Promise<void> {
     const inMonth = (d: Date) => d >= first && d < addDays(last, 1);
     const all = buildOverview(events, master, category).filter((ev) => inMonth(ev.start));
     const campuses = categoryCampuses(category, master, all);
+    const filtered = campuses.some((c) => state.hiddenCampusIds.includes(c.id));
     const visible = buildOverview(events, master, category, {
         onlyOpen: state.onlyOpen,
-        campusIds: campuses.map((c) => c.id).filter((id) => !state.hiddenCampusIds.includes(id)),
+        campusIds: filtered ? campuses.map((c) => c.id).filter((id) => !state.hiddenCampusIds.includes(id)) : undefined,
     }).filter((ev) => inMonth(ev.start));
     monthEvents = events;
     monthOverview = all;
+    currentCampuses = campuses;
 
-    part('toolbar').innerHTML = renderToolbar(state, categories, campuses);
+    // Re-rendering replaces the filter menu: keep it open and keep the focus.
+    const focused = document.activeElement instanceof HTMLElement && part('toolbar').contains(document.activeElement)
+        ? (document.activeElement.dataset.campus ? `[data-campus="${document.activeElement.dataset.campus}"]` : document.activeElement.dataset.action ? `[data-action="${document.activeElement.dataset.action}"]` : null)
+        : null;
+    part('toolbar').innerHTML = renderToolbar(state, categories, campuses, campusMenuOpen);
+    if (focused) part('toolbar').querySelector<HTMLElement>(focused)?.focus();
     part('summary').innerHTML = renderSummary(visible);
     const emptyText = state.onlyOpen ? 'Keine offenen Positionen in diesem Monat.' : 'Keine Termine mit Diensten dieser Auswahl in diesem Monat.';
     content.innerHTML = state.view === 'month' ? renderMonth(state, visible, baseUrl) : renderList(visible, baseUrl, emptyText, state.selectedEventId);
@@ -267,6 +292,12 @@ function resetPlanning(): void {
     selectedServiceId = null;
     pickedPersonId = null;
     status = null;
+}
+
+/** Clears the planning selection when its event's campus was filtered out. */
+function resetPlanningIfHidden(): void {
+    const ev = selectedEvent();
+    if (ev && state.hiddenCampusIds.includes(ev.campus.id)) resetPlanning();
 }
 
 /** Shows the replace question; resolves true when confirmed. */
@@ -328,6 +359,27 @@ async function assign(requestId: number, personId: number): Promise<void> {
     }
 }
 
+/**
+ * Shows an event in the planning panes. `day` (from the month grid) also
+ * marks its day in the calendar.
+ */
+function selectEvent(id: number, day?: string): void {
+    const dayChanged = day !== undefined && day !== state.selectedDay;
+    if (dayChanged) state.selectedDay = day;
+    if (id !== state.selectedEventId) {
+        state.selectedEventId = id;
+        selectedServiceId = null;
+        pickedPersonId = null;
+        status = null;
+        // On phones the planning panes follow the whole list: jump there.
+        void render().then(() => {
+            if (narrow.matches) part('details').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    } else if (dayChanged) {
+        void render();
+    }
+}
+
 function selectService(serviceId: number): void {
     const ev = selectedEvent();
     if (!ev) return;
@@ -357,32 +409,28 @@ root.addEventListener('click', (event) => {
         case 'view':
             update(() => { state.view = target.dataset.view === 'list' ? 'list' : 'month'; });
             break;
-        case 'toggle-campus': {
-            const id = Number(target.dataset.campus);
-            update(() => {
-                state.hiddenCampusIds = state.hiddenCampusIds.includes(id) ? state.hiddenCampusIds.filter((c) => c !== id) : [...state.hiddenCampusIds, id];
-            });
+        case 'campus-all':
+            update(() => { state.hiddenCampusIds = []; resetPlanningIfHidden(); });
             break;
-        }
+        case 'campus-none':
+            update(() => { state.hiddenCampusIds = currentCampuses.map((c) => c.id); resetPlanningIfHidden(); });
+            break;
         case 'select-day': {
             const day = target.dataset.day ?? null;
-            update(() => { state.selectedDay = state.selectedDay === day ? null : day; });
-            break;
-        }
-        case 'select-event': {
-            const id = Number(target.dataset.event);
-            if (id !== state.selectedEventId) {
-                state.selectedEventId = id;
-                selectedServiceId = null;
-                pickedPersonId = null;
-                status = null;
-                // On phones the planning panes follow the whole list: jump there.
-                void render().then(() => {
-                    if (narrow.matches) part('details').scrollIntoView({ behavior: 'smooth', block: 'start' });
-                });
+            // Wide screens show the events in the grid and no day list below
+            // it: a click on the day plans its first event (open ones first).
+            const minis = narrow.matches ? [] : [...target.querySelectorAll<HTMLElement>('.dov-mini[data-event]')];
+            const first = minis.find((m) => m.classList.contains('dov-mini-open')) ?? minis[0];
+            if (first) {
+                selectEvent(Number(first.dataset.event), day ?? undefined);
+            } else {
+                update(() => { state.selectedDay = state.selectedDay === day ? null : day; });
             }
             break;
         }
+        case 'select-event':
+            selectEvent(Number(target.dataset.event), target.dataset.day);
+            break;
         case 'select-service':
             selectService(Number(target.dataset.service));
             break;
@@ -412,6 +460,12 @@ root.addEventListener('change', (event) => {
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     if (target.dataset.action === 'category') {
         update(() => { state.categoryKey = target.value; state.hiddenCampusIds = []; resetPlanning(); });
+    } else if (target.dataset.action === 'toggle-campus') {
+        const id = Number(target.dataset.campus);
+        update(() => {
+            state.hiddenCampusIds = (target as HTMLInputElement).checked ? state.hiddenCampusIds.filter((c) => c !== id) : [...state.hiddenCampusIds, id];
+            resetPlanningIfHidden();
+        });
     } else if (target.dataset.action === 'only-open') {
         update(() => { state.onlyOpen = (target as HTMLInputElement).checked; });
     }
@@ -454,6 +508,67 @@ root.addEventListener('drop', (event) => {
     slot.classList.remove('dov-drop-hover');
     void assign(Number(slot.dataset.request), personId);
 });
+
+/* Campus filter menu: stays open while ticking boxes, closes on a click
+   outside or Escape (like a spreadsheet filter). "toggle" does not bubble. */
+root.addEventListener('toggle', (event) => {
+    const menu = event.target as HTMLElement;
+    if (menu.dataset.part === 'campus-filter') campusMenuOpen = (menu as HTMLDetailsElement).open;
+}, true);
+document.addEventListener('pointerdown', (event) => {
+    const menu = root.querySelector<HTMLDetailsElement>('[data-part="campus-filter"]');
+    if (menu?.open && !menu.contains(event.target as Node)) {
+        menu.open = false;
+        campusMenuOpen = false;
+    }
+});
+root.addEventListener('keydown', (event) => {
+    const menu = (event.target as HTMLElement).closest<HTMLDetailsElement>('[data-part="campus-filter"]');
+    if (event.key === 'Escape' && menu?.open) {
+        menu.open = false;
+        campusMenuOpen = false;
+        menu.querySelector('summary')?.focus();
+    }
+});
+
+/* Movable divider between overview and planning panes. */
+function applySplit(): void {
+    part('split').style.setProperty('--dov-split', String(split));
+    part('splitter').setAttribute('aria-valuenow', String(Math.round(split * 100)));
+}
+function setSplit(ratio: number): void {
+    split = clampSplit(ratio);
+    applySplit();
+}
+const splitter = part('splitter');
+splitter.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    splitter.setPointerCapture(event.pointerId);
+    splitter.classList.add('dov-splitter-active');
+});
+splitter.addEventListener('pointermove', (event) => {
+    if (!splitter.hasPointerCapture(event.pointerId)) return;
+    const area = part('split').getBoundingClientRect();
+    setSplit(splitFromPointer(event.clientY, area.top, area.height, splitter.offsetHeight));
+});
+const endDrag = (event: PointerEvent) => {
+    if (!splitter.hasPointerCapture(event.pointerId)) return;
+    splitter.releasePointerCapture(event.pointerId);
+    splitter.classList.remove('dov-splitter-active');
+    savePrefs();
+};
+splitter.addEventListener('pointerup', endDrag);
+splitter.addEventListener('pointercancel', endDrag);
+splitter.addEventListener('dblclick', () => { setSplit(SPLIT_DEFAULT); savePrefs(); });
+splitter.addEventListener('keydown', (event) => {
+    const step = { ArrowUp: -SPLIT_STEP, ArrowDown: SPLIT_STEP, Home: SPLIT_MIN - split, End: SPLIT_MAX - split }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    setSplit(split + step);
+    savePrefs();
+});
+applySplit();
 
 async function start(): Promise<void> {
     try {

@@ -61,7 +61,7 @@ export interface MasterData {
 }
 
 export interface BuildOptions {
-    /** Only these campus IDs (empty or undefined: all). */
+    /** Only these campus IDs (undefined: all; empty: none, filter "Keine"). */
     campusIds?: number[];
     /** Only events with at least one open slot. */
     onlyOpen?: boolean;
@@ -85,7 +85,7 @@ export function buildOverview(events: CtEvent[], master: MasterData, category: S
     const serviceIds = categoryServiceIds(category, master.services);
     const services = new Map(master.services.filter((s) => serviceIds.has(s.id)).map((s) => [s.id, s]));
     const resolve = campusResolver(master.calendars, master.campuses);
-    const campusFilter = options.campusIds?.length ? new Set(options.campusIds) : null;
+    const campusFilter = options.campusIds ? new Set(options.campusIds) : null;
 
     const result: EventOverview[] = [];
     for (const event of events) {

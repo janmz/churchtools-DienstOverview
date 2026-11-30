@@ -119,7 +119,9 @@ export function renderMonth(state: ViewState, events: EventOverview[], baseUrl: 
                 key === state.selectedDay ? 'dov-selected' : '',
             ].filter(Boolean).join(' ');
             const items = list
-                .map((ev) => `<li class="${ev.counts.open ? 'dov-mini dov-mini-open' : 'dov-mini'}"><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <span class="dov-campus">${escapeHtml(ev.campus.short)}</span> <span class="dov-mini-name">${escapeHtml(ev.name)}</span>${ev.counts.open ? ` <strong class="dov-mini-count">${ev.counts.open} offen</strong>` : ''}</li>`)
+                // Clicking an event selects it for planning (and its day);
+                // clicking elsewhere in the cell only selects the day.
+                .map((ev) => `<li class="dov-mini${ev.counts.open ? ' dov-mini-open' : ''}${ev.eventId === state.selectedEventId ? ' dov-mini-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" data-day="${key}" title="Termin planen"><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <span class="dov-campus">${escapeHtml(ev.campus.short)}</span> <span class="dov-mini-name">${escapeHtml(ev.name)}</span>${ev.counts.open ? ` <strong class="dov-mini-count">${ev.counts.open} offen</strong>` : ''}</li>`)
                 .join('');
             const label = `${formatDayLong(day)}: ${list.length} Termine${counts.open ? `, ${counts.open} offen` : ''}`;
             return `<button type="button" class="${classes}" data-action="select-day" data-day="${key}" aria-label="${escapeHtml(label)}" aria-pressed="${key === state.selectedDay}">
@@ -141,7 +143,7 @@ const CATEGORY_GROUPS: { kind: ServiceCategory['kind']; label: string }[] = [
 ];
 
 /** Toolbar with category, navigation, view and filters. */
-export function renderToolbar(state: ViewState, categories: ServiceCategory[], campuses: CampusRef[]): string {
+export function renderToolbar(state: ViewState, categories: ServiceCategory[], campuses: CampusRef[], campusMenuOpen = false): string {
     const option = (c: ServiceCategory) => `<option value="${escapeHtml(c.key)}"${c.key === state.categoryKey ? ' selected' : ''}>${escapeHtml(c.name)}</option>`;
     // Two switchable kinds in one list: service groups, and services merged
     // by their first word ("Predigt A", "Predigt B" → "Predigt").
@@ -149,12 +151,6 @@ export function renderToolbar(state: ViewState, categories: ServiceCategory[], c
         const items = categories.filter((c) => c.kind === kind).map(option).join('');
         return items ? `<optgroup label="${label}">${items}</optgroup>` : '';
     }).join('');
-    const campusChips = campuses
-        .map((c) => {
-            const active = !state.hiddenCampusIds.includes(c.id);
-            return `<button type="button" class="dov-chip${active ? ' dov-chip-on' : ''}" data-action="toggle-campus" data-campus="${num(c.id)}" aria-pressed="${active}" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</button>`;
-        })
-        .join('');
     return `<div class="dov-toolbar">
 <label class="dov-field">Dienstgruppe oder Dienst
 <select data-action="category">${options}</select></label>
@@ -169,8 +165,31 @@ export function renderToolbar(state: ViewState, categories: ServiceCategory[], c
 <button type="button" data-action="view" data-view="list" aria-pressed="${state.view === 'list'}">Liste</button>
 </div>
 <label class="dov-check"><input type="checkbox" data-action="only-open"${state.onlyOpen ? ' checked' : ''}> nur offene</label>
+${campuses.length > 1 ? renderCampusFilter(state.hiddenCampusIds, campuses, campusMenuOpen) : ''}
+</div>`;
+}
+
+/**
+ * Campus filter as a drop-down like a spreadsheet filter: buttons "Alle" and
+ * "Keine", then one checkbox per campus. Changes apply immediately; the menu
+ * stays open (`open`) until clicked outside or closed with Escape.
+ */
+export function renderCampusFilter(hiddenCampusIds: number[], campuses: CampusRef[], open: boolean): string {
+    const shown = campuses.filter((c) => !hiddenCampusIds.includes(c.id)).length;
+    const label = shown === campuses.length ? 'Alle' : shown === 0 ? 'Keine' : `${shown} von ${campuses.length}`;
+    const items = campuses
+        .map((c) => {
+            const checked = !hiddenCampusIds.includes(c.id);
+            return `<li><label class="dov-check"><input type="checkbox" data-action="toggle-campus" data-campus="${num(c.id)}"${checked ? ' checked' : ''}> ${escapeHtml(c.name)}</label></li>`;
+        })
+        .join('');
+    return `<details class="dov-filter${shown < campuses.length ? ' dov-filter-on' : ''}" data-part="campus-filter"${open ? ' open' : ''}>
+<summary>Standorte: ${label}</summary>
+<div class="dov-filter-menu" role="group" aria-label="Standorte">
+<div class="dov-filter-all"><button type="button" data-action="campus-all">Alle</button><button type="button" data-action="campus-none">Keine</button></div>
+<ul class="dov-filter-list">${items}</ul>
 </div>
-${campuses.length > 1 ? `<div class="dov-campuses" role="group" aria-label="Standorte">${campusChips}</div>` : ''}`;
+</details>`;
 }
 
 /** Summary of the visible month. */
@@ -297,11 +316,11 @@ export type CandidatePane =
  */
 export function renderCandidates(pane: CandidatePane): string {
     if (pane.state === 'none') {
-        return '<p class="dov-hint">Im Termin einen Dienst oder Platz anklicken, um die möglichen Personen zu sehen.</p>';
+        return '<p class="dov-hint">Termin auswählen, um die verfügbaren Personen zu sehen.</p>';
     }
     const head = `<h3 class="dov-cands-head">Mögliche Personen: ${escapeHtml(pane.serviceName)}</h3>`;
     if (pane.state === 'loading') {
-        return `${head}<p class="dov-empty">Lade mögliche Personen …</p>`;
+        return `${head}<p class="dov-empty dov-searching" role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>`;
     }
     if (pane.state === 'error') {
         return `${head}<div class="dov-error" role="alert">${escapeHtml(pane.message)}</div>`;

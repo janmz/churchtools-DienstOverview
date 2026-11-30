@@ -62,22 +62,30 @@ installieren (Schlüssel `dienstoverview`). Danach ist die Ansicht unter
 Erweiterung werden in ChurchTools vergeben.
 
 Bedienung: in der Auswahlliste eine Dienstkategorie (Abschnitt „Dienstgruppen“)
-oder einen Dienst (Abschnitt „Dienste“) wählen, mit ‹ › zwischen Monaten wechseln, Standorte
-über die Schaltflächen ein- und ausblenden, „nur offene“ zeigt nur Termine mit
-offenen Positionen. Ein Klick auf einen Tag zeigt alle Dienste dieses Tages; der
-Terminname führt in die Dienstplanung von ChurchTools. Auf schmalen Bildschirmen
-(Smartphone) ist die Listenansicht voreingestellt. Die Auswahl wird im Browser
+oder einen Dienst (Abschnitt „Dienste“) wählen, mit ‹ › zwischen Monaten
+wechseln, „nur offene“ zeigt nur Termine mit offenen Positionen. Das Menü
+„Standorte“ dahinter filtert wie ein Tabellenfilter: Häkchen je Standort, dazu
+„Alle“ (voreingestellt) und „Keine“. Der Terminname führt in die Dienstplanung
+von ChurchTools. Auf schmalen Bildschirmen (Smartphone) ist die Listenansicht
+voreingestellt; der Kalender zeigt dort nur die offenen Plätze je Tag, ein
+Tippen auf einen Tag listet seine Termine unter dem Kalender auf. Die Auswahl wird im Browser
 gespeichert (nur Einstellungen, keine Personendaten).
 
 **Dienste einteilen:** Der Bildschirm ist geteilt – oben Kalender oder Liste,
-darunter links der gewählte Termin, rechts die möglichen Personen.
+darunter links der gewählte Termin, rechts die möglichen Personen. Der Trenner
+steht anfangs bei zwei Dritteln für die Übersicht und lässt sich verschieben
+(auch mit den Pfeiltasten; Doppelklick setzt ihn zurück); Werkzeugleiste und
+Statistikzeile bleiben beim Blättern in der Liste stehen.
 
-1. Termin anklicken (oder „Planen“): unten links erscheinen seine Dienste und
-   Plätze.
-2. Dienst oder Platz anklicken: rechts erscheinen die Personen, die ChurchTools
-   für diesen Dienst vorschlägt (Mitglieder der mit dem Dienst verbundenen
-   Gruppen). Wer zum Termin abwesend gemeldet ist, fehlt; wer am selben Tag
-   schon einen Dienst hat, ist grau („Macht schon … am selben Tag“).
+1. Termin anklicken – in der Liste (oder „Planen“) oder direkt im Kalender:
+   unten links erscheinen seine Dienste und Plätze. Ein Klick in eine freie
+   Stelle eines Kalendertags plant dessen ersten Termin (offene zuerst).
+2. Der Dienst der gewählten Kategorie wird dabei gleich aktiviert, rechts
+   erscheinen nach kurzer Suche („Verfügbare Personen werden gesucht …“) die
+   Personen, die ChurchTools für diesen Dienst vorschlägt (Mitglieder der mit
+   dem Dienst verbundenen Gruppen). Wer zum Termin abwesend gemeldet ist,
+   fehlt; wer am selben Tag schon einen Dienst hat, ist grau („Macht schon … am selben Tag“). Hat ein
+   Termin mehrere Dienste der Auswahl, wechselt ein Klick auf Dienst oder Platz.
 3. Person auf einen Platz ziehen – oder antippen und dann den Platz wählen
    (Smartphone, Tastatur). Die Person wird **angefragt** (noch nicht
    zugesagt); ChurchTools verschickt die Anfrage wie gewohnt.

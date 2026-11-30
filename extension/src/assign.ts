@@ -6,7 +6,7 @@
  * - slot with a person (requested or confirmed) → ask before replacing.
  * The assignment itself is always "requested": ChurchTools asks the person.
  */
-import type { Slot } from './overview';
+import type { EventOverview, Slot } from './overview';
 
 /** Person to assign (from the candidate list). */
 export interface AssignCandidate {
@@ -47,4 +47,16 @@ export function planAssignment(slot: Slot, candidate: AssignCandidate, serviceNa
 /** Tooltip of a candidate who already serves that day. */
 export function busyTooltip(busyWith: string[]): string {
     return busyWith.length ? `Macht schon ${busyWith.join(', ')} am selben Tag` : '';
+}
+
+/**
+ * Service to activate when an event is selected: the selected category
+ * normally has exactly one service per event. If an event has several, the
+ * first one with an open slot wins, otherwise the first one. Null when the
+ * event has no services of the selection.
+ */
+export function defaultServiceId(ev: Pick<EventOverview, 'services'> | null): number | null {
+    const services = ev?.services ?? [];
+    const service = services.find((s) => s.slots.some((slot) => slot.state === 'open')) ?? services[0];
+    return service?.serviceId ?? null;
 }

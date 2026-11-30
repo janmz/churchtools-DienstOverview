@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { busyTooltip, planAssignment } from '../src/assign';
+import { busyTooltip, defaultServiceId, planAssignment } from '../src/assign';
 import type { EventOverview, Slot } from '../src/overview';
 import { renderCandidates, renderEventDetail } from '../src/view';
 
@@ -23,6 +23,15 @@ describe('planAssignment', () => {
 
     it('does nothing when the person is already in the slot', () => {
         expect(planAssignment(slot({ state: 'confirmed', name: 'Person C', personId: 3 }), candidate, 'Predigt A', 'x').kind).toBe('noop');
+    });
+
+    it('activates the service of a selected event', () => {
+        const svc = (serviceId: number, ...states: Slot['state'][]) => ({ serviceId, name: `D${serviceId}`, slots: states.map((state) => slot({ state })) });
+        expect(defaultServiceId(null)).toBeNull();
+        expect(defaultServiceId({ services: [] })).toBeNull();
+        expect(defaultServiceId({ services: [svc(4, 'confirmed')] })).toBe(4);
+        expect(defaultServiceId({ services: [svc(4, 'confirmed'), svc(5, 'requested', 'open')] })).toBe(5);
+        expect(defaultServiceId({ services: [svc(4, 'confirmed'), svc(5, 'requested')] })).toBe(4);
     });
 
     it('describes busy persons', () => {
@@ -76,6 +85,7 @@ describe('planning panes', () => {
         expect(html).toContain('draggable="true" class="dov-cand dov-picked" data-action="pick" data-person="2" aria-pressed="true">Person B<');
         expect(html).toContain('class="dov-cand dov-busy" data-action="pick" data-person="4" aria-pressed="false" title="Macht schon Ton am selben Tag">Person &quot;D&quot;<');
         expect(renderCandidates({ state: 'ready', serviceName: 'X', pickedPersonId: null, entries: [] })).toContain('Keine Person verfügbar');
-        expect(renderCandidates({ state: 'none' })).toContain('Dienst oder Platz anklicken');
+        expect(renderCandidates({ state: 'none' })).toContain('Termin auswählen');
+        expect(renderCandidates({ state: 'loading', serviceName: 'Predigt A' })).toContain('role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>');
     });
 });

@@ -59,20 +59,29 @@ Upload the ZIP under **Administration → Erweiterungen → Erweiterung hochlade
 ChurchTools.
 
 Usage: choose a category (section "Dienstgruppen") or a service (section
-"Dienste") in the list, switch months with ‹ ›, toggle campuses with the
-chips, "nur offene" shows only events with open positions. Clicking a day shows
-all its services; the event name opens ChurchTools service planning. Narrow
-screens (phones) start in list view. The selection is stored in the browser
+"Dienste") in the list, switch months with ‹ ›, "nur offene" shows only events
+with open positions. The "Standorte" menu next to it filters like a
+spreadsheet filter: one checkbox per campus plus "Alle" (default) and "Keine".
+The event name opens ChurchTools service planning. Narrow screens (phones)
+start in list view; their calendar only shows the open count per day, a tap on
+a day lists its events below the calendar. The selection is stored in the browser
 (settings only, no personal data).
 
 **Assigning services:** the screen is split – calendar or list on top, below
-the selected event (left) and the possible persons (right).
+the selected event (left) and the possible persons (right). The divider starts
+at two thirds for the overview and can be dragged (or moved with the arrow
+keys; double-click resets it); toolbar and summary stay in place while the
+list scrolls.
 
-1. Click an event (or "Planen"): its services and slots appear bottom left.
-2. Click a service or slot: on the right appear the persons ChurchTools
-   suggests for this service (members of the groups connected to it). Persons
-   absent at the event are left out; persons who already serve that day are
-   grey ("Macht schon … am selben Tag").
+1. Click an event – in the list (or "Planen") or right in the calendar: its
+   services and slots appear bottom left. Clicking an empty spot of a calendar
+   day plans its first event (open positions first).
+2. The service of the selected category is activated right away; after a
+   short search ("Verfügbare Personen werden gesucht …") the right side shows
+   the persons ChurchTools suggests for this service (members of the groups
+   connected to it). Persons absent at the event are left out; persons who
+   already serve that day are grey ("Macht schon … am selben Tag"). If an event has several services of
+   the selection, click a service or slot to switch.
 3. Drag a person onto a slot – or tap it and then the slot (phones,
    keyboard). The person is **requested** (not yet confirmed); ChurchTools
    sends the request as usual.

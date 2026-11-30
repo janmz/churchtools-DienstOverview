@@ -3,6 +3,65 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [0.3.3.17] - 2026-11-30 10:27:33
+
+### Geändert
+
+- Erweiterung: Die Terminliste unter dem Kalender entfällt auf breiten
+  Bildschirmen, Termine werden direkt im Kalender angeklickt. Ein Klick in
+  eine freie Stelle eines Tages plant dessen ersten Termin (offene zuerst).
+  Auf dem Smartphone, dessen Kalender keine einzelnen Termine zeigt, bleibt
+  die Liste des gewählten Tages.
+
+## [0.3.3.16] - 2026-11-30 10:25:53
+
+### Geändert
+
+- Erweiterung: Ein Klick auf einen Termin im Kalender zeigt ihn unten in den
+  Details (mit Dienst und verfügbaren Personen) und öffnet seinen Tag; der
+  gewählte Termin ist im Kalender umrandet. Ein Klick in eine freie Stelle
+  des Tages wählt wie bisher nur den Tag.
+
+## [0.3.3.15] - 2026-11-30 10:24:24
+
+### Geändert
+
+- Erweiterung: In der Kalenderansicht bleibt die Zeile mit den Wochentagen
+  beim Blättern oben stehen.
+
+## [0.3.3.14] - 2026-11-30 10:22:10
+
+### Geändert
+
+- Erweiterung: Beim Blättern in der Liste bleibt das Datum der gerade
+  sichtbaren Termine oben stehen; die Überschrift des nächsten Tages schiebt
+  es weg (auch in der Tagesansicht unter dem Kalender und auf dem Smartphone).
+
+## [0.3.3.13] - 2026-11-30 10:19:48
+
+### Geändert
+
+- Erweiterung: Der Trenner zwischen Übersicht und Planung steht anfangs bei
+  zwei Dritteln für Liste/Kalender und einem Drittel für die Details und lässt
+  sich mit Maus, Touch oder Pfeiltasten verschieben (Doppelklick setzt zurück);
+  die Position wird im Browser gespeichert.
+- Erweiterung: Werkzeugleiste und Statistikzeile bleiben fest stehen, nur
+  Liste bzw. Kalender blättern.
+- Erweiterung: Standortauswahl als Aufklappmenü wie ein Tabellenfilter hinter
+  „nur offene“ – Häkchen je Standort, Schaltflächen „Alle“ (voreingestellt)
+  und „Keine“. „Keine“ blendet jetzt wirklich alle Termine aus (vorher
+  bedeutete ein leerer Filter „alle“).
+
+## [0.3.2.12] - 2026-11-29 17:47:20
+
+### Geändert
+
+- Erweiterung: Beim Auswählen eines Termins wird der Dienst der gewählten
+  Kategorie gleich aktiviert und die verfügbaren Personen werden im
+  Hintergrund gesucht („Verfügbare Personen werden gesucht …“ mit
+  Ladeanzeige). Hat ein Termin mehrere Dienste der Auswahl, wird der erste mit
+  offenem Platz gewählt; ein Klick auf Dienst oder Platz wechselt weiterhin.
+
 ## [0.3.1.11] - 2026-11-29 17:41:53
 
 ### Geändert

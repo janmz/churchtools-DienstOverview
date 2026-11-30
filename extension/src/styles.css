@@ -32,9 +32,21 @@
 .dov-month { margin-left: 8px; font-size: 1.05rem; min-width: 0; overflow-wrap: anywhere; }
 .dov-check { display: flex; gap: 6px; align-items: center; min-height: 32px; }
 
-.dov-campuses { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.dov-chip { border-radius: 999px !important; color: var(--dov-muted); text-decoration: line-through; min-width: 0; overflow-wrap: anywhere; }
-.dov-chip-on { color: #111827; text-decoration: none; background: #e0e7ff !important; border-color: #a5b4fc !important; }
+/* Campus filter: drop-down like a spreadsheet filter. */
+.dov-filter { position: relative; min-width: 0; }
+.dov-filter > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px;
+    border: 1px solid var(--dov-line); border-radius: 6px; background: #fff; white-space: nowrap; }
+.dov-filter > summary::-webkit-details-marker { display: none; }
+.dov-filter > summary::after { content: '▾'; color: var(--dov-muted); }
+.dov-filter > summary:hover { border-color: var(--dov-accent); }
+.dov-filter > summary:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: 2px; }
+.dov-filter-on > summary { background: #e0e7ff; border-color: #a5b4fc; }
+.dov-filter-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 14rem; max-width: min(22rem, calc(100vw - 32px));
+    max-height: 50vh; overflow: auto; background: #fff; border: 1px solid var(--dov-line); border-radius: 6px; padding: 8px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 15%); }
+.dov-filter-all { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--dov-line); }
+.dov-filter-list { list-style: none; margin: 0; padding: 0; }
+.dov-filter-list .dov-check { min-width: 0; overflow-wrap: anywhere; min-height: 28px; cursor: pointer; }
 
 .dov-summary { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
 .dov-pill { border-radius: 999px; padding: 1px 10px; background: #e5e7eb; font-weight: 600; font-size: .85rem; white-space: nowrap; }
@@ -44,7 +56,10 @@
 
 /* Month grid */
 .dov-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--dov-line); border-left: 1px solid var(--dov-line); }
-.dov-wd { font-weight: 600; text-align: center; padding: 4px; background: #f9fafb; border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); }
+/* Weekday row stays on top while the month grid scrolls (above the cells,
+   which are positioned for their open-count badge). */
+.dov-wd { position: sticky; top: 0; z-index: 3; font-weight: 600; text-align: center; padding: 4px; background: #f9fafb;
+    border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); box-shadow: 0 -1px 0 var(--dov-line); }
 .dov .dov-cell { all: unset; box-sizing: border-box; display: block; position: relative; min-height: 96px; min-width: 0; padding: 4px; cursor: pointer;
     border-right: 1px solid var(--dov-line); border-bottom: 1px solid var(--dov-line); background: #fff; overflow: hidden; }
 .dov .dov-cell:hover { background: #f8fafc; }
@@ -58,13 +73,23 @@
 .dov-minis { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .dov-mini { font-size: .78rem; line-height: 1.25; border-left: 3px solid var(--dov-ok); padding-left: 4px; min-width: 0; overflow-wrap: anywhere; }
 .dov-mini-open { border-left-color: var(--dov-open); background: var(--dov-open-bg); }
+.dov-mini[data-action="select-event"] { cursor: pointer; border-radius: 0 3px 3px 0; }
+.dov-mini[data-action="select-event"]:hover { box-shadow: 0 0 0 1px var(--dov-accent); }
+.dov-mini-selected { box-shadow: 0 0 0 2px var(--dov-accent); }
+/* Wide screens: events are clicked right in the grid, so the day list below
+   it is not needed. Phones hide the events in the grid and keep the list. */
+@media (min-width: 641px) {
+    .dov-grid ~ .dov-detail, .dov-grid ~ .dov-hint { display: none; }
+}
 .dov-mini-count { color: var(--dov-open); white-space: nowrap; }
 .dov-hint { color: var(--dov-muted); margin: 8px 0; }
 .dov-detail { margin-top: 12px; }
 
 /* Events (list view and day detail) */
 .dov-day { margin-bottom: 14px; }
-.dov-day h3 { font-size: 1rem; margin: 0 0 6px; padding-bottom: 2px; border-bottom: 2px solid var(--dov-line); }
+/* The date of the events in view stays on top while scrolling; the next
+   day's heading pushes it away (sticky within its own .dov-day section). */
+.dov-day h3 { position: sticky; top: 0; z-index: 2; background: #fff; font-size: 1rem; margin: 0 0 6px; padding: 4px 0 2px; border-bottom: 2px solid var(--dov-line); }
 .dov-event { border: 1px solid var(--dov-line); border-left: 6px solid var(--dov-ok); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere; }
 .dov-has-open { border-left-color: var(--dov-open); background: #fff7f7; }
 .dov-event-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
@@ -86,10 +111,23 @@
 
 /* Split screen: overview on top, below the selected event (left) and the
    possible persons (right). Each pane scrolls on its own. */
-.dov-split { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; height: calc(100vh - 90px); height: calc(100dvh - 90px); min-height: 520px; }
+/* The divider (--dov-split, share of the overview, set by main.ts) can be
+   dragged; toolbar and summary stay fixed, only list/calendar scroll. */
+.dov-split { --dov-split: 0.66; --dov-handle: 14px; display: grid;
+    grid-template-rows: minmax(0, calc((100% - var(--dov-handle)) * var(--dov-split))) var(--dov-handle) minmax(0, 1fr);
+    height: calc(100vh - 90px); height: calc(100dvh - 90px); min-height: 520px; }
 .dov-pane { min-width: 0; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
-.dov-top { padding-right: 4px; }
-.dov-bottom { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; min-height: 0; border-top: 3px solid var(--dov-line); padding-top: 8px; }
+.dov-top { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dov-top-head { flex: none; border-bottom: 1px solid var(--dov-line); margin-bottom: 8px; }
+.dov-top-head .dov-summary { margin-bottom: 6px; }
+.dov-top-body { flex: 1 1 auto; padding-right: 4px; }
+.dov-splitter { display: flex; align-items: center; justify-content: center; cursor: row-resize; touch-action: none; user-select: none; }
+.dov-splitter::before { content: ''; width: 100%; height: 3px; border-radius: 2px; background: var(--dov-line); box-shadow: 0 0 0 0 var(--dov-accent); }
+.dov-splitter::after { content: ''; position: absolute; width: 40px; height: 6px; border-radius: 3px; background: var(--dov-muted); }
+.dov-splitter { position: relative; }
+.dov-splitter:hover::before, .dov-splitter-active::before, .dov-splitter:focus-visible::before { background: var(--dov-accent); }
+.dov-splitter:focus-visible { outline: 2px solid var(--dov-accent); outline-offset: -2px; }
+.dov-bottom { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; min-height: 0; }
 .dov-details, .dov-candidates { border: 1px solid var(--dov-line); border-radius: 6px; padding: 8px 10px; background: #fff; }
 .dov-devwarn { border: 2px solid var(--dov-req); background: var(--dov-req-bg); color: var(--dov-req); border-radius: 6px; padding: 6px 10px; margin: 0 0 8px; }
 
@@ -144,6 +182,7 @@
    No fixed split height: the panes follow each other and the page scrolls. */
 @media (max-width: 640px) {
     .dov-split { display: block; height: auto; min-height: 0; }
+    .dov-splitter { display: none; }
     .dov-pane { overflow: visible; }
     .dov-bottom { margin-top: 12px; overflow: visible; }
     .dov-dsvc { grid-template-columns: minmax(0, 1fr); }
@@ -154,4 +193,22 @@
     .dov-svc { grid-template-columns: minmax(0, 1fr); }
     .dov-field select { min-width: 0; width: 100%; }
     .dov-field { flex: 1 1 100%; }
+}
+
+/* Candidate search running in the background. */
+.dov .dov-searching::before {
+    content: '';
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+    margin-right: 0.4em;
+    vertical-align: -0.1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: dov-spin 0.8s linear infinite;
+}
+@keyframes dov-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .dov .dov-searching::before { animation: none; }
 }

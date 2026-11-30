@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCategories, buildServiceCategories, type CtEvent, type EventService } from '@janmz/churchtools-utilities';
 import { buildOverview, categoryCampuses, eventUrl, totals, type MasterData } from '../src/overview';
-import { describeLoadError, renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
+import { describeLoadError, renderCampusFilter, renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
 import { readProjectVersion } from '../vite.config';
 
 const master: MasterData = {
@@ -66,6 +66,7 @@ describe('buildOverview', () => {
 
     it('filters by campus and open positions', () => {
         expect(buildOverview(events, master, technik, { campusIds: [1] }).map((e) => e.eventId)).toEqual([2]);
+        expect(buildOverview(events, master, technik, { campusIds: [] })).toEqual([]); // filter "Keine"
         expect(buildOverview(events, master, technik, { onlyOpen: true }).map((e) => e.eventId)).toEqual([1]);
     });
 
@@ -131,9 +132,27 @@ describe('view', () => {
         expect(html).toContain('dov-detail');
     });
 
-    it('shows hidden campuses as inactive chips', () => {
-        const html = renderToolbar(state, categories, categoryCampuses(technik, master, result));
-        expect(html).toContain('data-campus="2" aria-pressed="false"');
+    it('makes events in the month grid selectable for planning', () => {
+        const html = renderMonth({ ...state, selectedEventId: 2 }, result, 'https://x');
+        expect(html).toContain('class="dov-mini dov-mini-selected" data-action="select-event" data-event="2" data-day="2026-12-06" title="Termin planen"');
+        expect(html).toContain('data-action="select-event" data-event="1" data-day="2026-12-06"');
+    });
+
+    it('shows the campus filter as a drop-down after "nur offene"', () => {
+        const campuses = categoryCampuses(technik, master, result);
+        const html = renderToolbar(state, categories, campuses);
+        expect(html.indexOf('data-action="only-open"')).toBeLessThan(html.indexOf('data-part="campus-filter"'));
+        expect(html).toContain('<details class="dov-filter dov-filter-on" data-part="campus-filter">');
+        expect(html).toContain('<summary>Standorte: 1 von 2</summary>');
+        expect(html).toContain('data-action="campus-all">Alle</button><button type="button" data-action="campus-none">Keine</button>');
+        expect(html).toContain('data-campus="2"> Standort Ü</label>');
+        expect(html).toContain('data-campus="1" checked> Standort A</label>');
+        expect(renderToolbar(state, categories, campuses, true)).toContain('data-part="campus-filter" open>');
+        const all = renderCampusFilter([], campuses, false);
+        expect(all).toContain('<details class="dov-filter" data-part="campus-filter">');
+        expect(all).toContain('<summary>Standorte: Alle</summary>');
+        expect(renderCampusFilter([1, 2], campuses, false)).toContain('Standorte: Keine');
+        expect(renderToolbar(state, categories, campuses.slice(0, 1))).not.toContain('campus-filter');
         expect(html).toContain('<optgroup label="Dienstgruppen"><option value="group:technik" selected>Technik</option>');
         expect(html).not.toContain('label="Dienste"'); // no service categories passed
         const withServices = renderToolbar(state, [...categories, ...buildServiceCategories([{ id: 50, name: 'Predigt A', serviceGroupId: 100, sortKey: 1 }], [])], []);
