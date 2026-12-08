@@ -113,7 +113,7 @@ jobs:
           fi
           echo "asset=DienstOverview/$ASSET" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dienstoverview-${{ matrix.goos }}-${{ matrix.goarch }}
           path: ${{ steps.build.outputs.asset }}
@@ -146,7 +146,7 @@ jobs:
           npm run check
           node scripts/package.js
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dienstoverview-extension
           path: DienstOverview/extension/releases/*.zip
