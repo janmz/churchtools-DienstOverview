@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # Weekly run: catches newly published vulnerabilities (npm audit in
+  # scripts/ci.sh) even when nothing is pushed.
+  schedule:
+    - cron: "17 5 * * 1"
 
 # Read-only by default; no job needs write access.
 permissions:

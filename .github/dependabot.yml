@@ -1,0 +1,17 @@
+version: 2
+# Only GitHub Actions: Dependabot cannot resolve the npm and Go dependencies
+# of this repository, they reference the shared library next to it
+# (file:../../utilities/ts, replace ../utilities). Updates of the development
+# tools come as pull requests in janmz/churchtools-utilities (same tools);
+# new vulnerabilities are caught by the weekly CI run (npm audit in
+# scripts/ci.sh).
+# Version updates only for releases at least 14 days old (protection against
+# compromised releases); security updates are not delayed by the cooldown.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5

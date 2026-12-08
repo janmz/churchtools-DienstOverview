@@ -403,6 +403,18 @@ npm ci
 Then open a terminal in the folder `churchtools-DienstOverview/extension` and
 enter `npm ci` there as well.
 
+> **Messages about "vulnerabilities":** `npm ci` installs exactly the
+> versions fixed in the project. If a vulnerability becomes known after they
+> were fixed, npm reports it, regardless of the installed Node.js version.
+> Please do **not** run `npm audit fix`: it changes `package-lock.json` on
+> your computer only (later updates via `git pull` then fail) and may fetch
+> unreviewed versions published only hours ago. The vulnerabilities almost
+> always affect development tools only, not the extension in ChurchTools;
+> the project checks this weekly and updates the versions in the repository.
+> If you already ran `npm audit fix`, reset it with
+> `git checkout -- package-lock.json` (in both folders) before the next
+> `git pull`.
+
 **Step 4 – settings:** in the folder `extension`, copy the file
 `.env.example` and name the copy `.env`. (On Windows, Explorer may only show
 files starting with a dot after **View → Show → Hidden items**.) Open `.env`

@@ -4,6 +4,6 @@ package main
 // release workflow overrides them via -ldflags -X, and the ChurchTools
 // extension (extension/vite.config.ts) reads them from this file.
 var (
-	Version   = "1.0.2.27" // Major, Minor, Patch, Build
-	BuildTime = "2026-12-08 17:49:33"
+	Version   = "1.0.3.28" // Major, Minor, Patch, Build
+	BuildTime = "2026-12-08 20:47:26"
 )

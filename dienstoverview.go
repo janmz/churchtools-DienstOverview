@@ -13,13 +13,14 @@ package main
  *     z. B. für Aushänge, E-Mails oder geplante Aufgaben.
  * Gemeinsamer Code liegt in ../utilities (github.com/janmz/churchtools-utilities).
  *
- * Version: 1.0.2.27 (in version.go zu ändern)
+ * Version: 1.0.3.28 (in version.go zu ändern)
  *
  * Author: Jan Neuhaus, VAYA Consulting, https://vaya-consulting.de/development
  *
  * Repository: https://github.com/janmz/churchtools-DienstOverview
  *
  * ChangeLog:
+ * 08.12.26	1.0.3	Fix: Vulnuarable includes and installation process
  * 08.12.26	1.0.2	Feature: Reworked README
  *  29.11.26	0.3.1	Security: Haertung Entwicklungsserver/Proxy, keine Instanzadresse im Build, Abhaengigkeiten
  *  29.11.26	0.3.0	Feature: Dienste einteilen (geteilter Bildschirm, Personen per Drag & Drop anfragen)

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Local and CI checks for DienstOverview:
 #   Go:        tidy, gofmt, vet, staticcheck, tests, build
-#   Extension: typecheck, ESLint, Vitest, production build
+#   Extension: typecheck, ESLint, Vitest, production build, npm audit
 #   Repo:      EN/DE doc pairs, version consistency
 # Requires the shared library in ../utilities (Go module and ts/ package).
 # SKIP_STATICCHECK=1 skips staticcheck (needs Go >= 1.26),
-# SKIP_EXTENSION=1 skips the Node part (e.g. Go-only CI job).
+# SKIP_EXTENSION=1 skips the Node part (e.g. Go-only CI job), SKIP_AUDIT=1
+# only npm audit.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -57,6 +58,7 @@ go build -o /dev/null .
 
 if [ "${SKIP_EXTENSION:-}" != "1" ]; then
   (cd extension && npm run check)
+  bash scripts/npm-audit.sh extension
 fi
 
 echo "CI checks passed."

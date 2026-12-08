@@ -3,6 +3,29 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [1.0.3.28] - 2026-12-08 20:47:26
+
+- Fix: Vulnuarable includes and installation process
+
+### Sicherheit
+
+- Entwicklungswerkzeuge der Erweiterung: `cross-spawn` 7.1.2 (kritische
+  Lücken unter Windows) und `minimatch` 11.0.10 (Override angehoben); die
+  ausgelieferte Erweiterung war nicht betroffen. Lockfile mit npm 10.9.11
+  erzeugt (npm 10 aus Node 22 in der CI).
+- `scripts/npm-audit.sh` in `scripts/ci.sh` (CI und Pre-Commit-Hook): hohe
+  und kritische Lücken in Laufzeitabhängigkeiten lassen die Prüfung
+  scheitern, Lücken in Entwicklungswerkzeugen werden nur gemeldet; ohne
+  Netz nur eine Warnung, `SKIP_AUDIT=1` überspringt.
+- CI läuft zusätzlich wöchentlich (neu veröffentlichte Lücken auch ohne
+  Push); Dependabot für GitHub Actions mit 14 Tagen Wartezeit.
+
+### Dokumentation
+
+- README: Hinweis zu „vulnerabilities“-Meldungen nach `npm ci` (kein
+  `npm audit fix` auf einzelnen Rechnern, Zurücksetzen per
+  `git checkout -- package-lock.json`).
+
 ## [1.0.2.27] - 2026-12-08 17:49:33
 
 - Feature: Reworked README
