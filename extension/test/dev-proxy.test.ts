@@ -176,6 +176,11 @@ describe('redirectMessage and checkConnection', () => {
         expect(redirectMessage(env.baseUrl, 301, '/elsewhere')).toContain('→ https://unknown.church.tools)');
     });
 
+    it('names an unknown instance when ChurchTools redirects to find.church.tools', () => {
+        expect(redirectMessage(env.baseUrl, 302, 'https://find.church.tools/search?query=unknown')).toContain('Instanz mit diesem Namen gibt es nicht');
+        expect(redirectMessage(env.baseUrl, 301, '/elsewhere')).not.toContain('Instanz mit diesem Namen gibt es nicht');
+    });
+
     it('reports redirect, 401 and success of the start-up check', async () => {
         const answer = (res: Response) => new DevSession(env, () => Promise.resolve(res));
         const check = (res: Response) => checkConnection(env, answer(res), () => Promise.resolve(res));

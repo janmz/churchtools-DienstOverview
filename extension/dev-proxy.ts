@@ -319,8 +319,15 @@ export function redirectMessage(baseUrl: string, status: number, location: strin
     } catch {
         // keep the raw value
     }
-    return `ChurchTools unter ${baseUrl} leitet API-Anfragen weiter (HTTP ${status} → ${target || '?'}). ` +
-        'VITE_BASE_URL in extension/.env prüfen: genau die Adresse, unter der ChurchTools im Browser läuft; danach npm run dev neu starten.';
+    const prefix = `ChurchTools unter ${baseUrl} leitet API-Anfragen weiter (HTTP ${status} → ${target || '?'}). `;
+    const restart = 'Danach npm run dev neu starten.';
+    // ChurchTools sends unknown instance names to its "find your church" page.
+    if (target === 'https://find.church.tools') {
+        return prefix + 'Eine ChurchTools-Instanz mit diesem Namen gibt es nicht. VITE_BASE_URL in extension/.env ' +
+            'prüfen: Instanzname so, wie er nach der Anmeldung im Browser in der Adresszeile steht ' +
+            '(bei einer Nebeninstanz deren Adresse, die Hauptinstanz in CT_MAIN_URL). ' + restart;
+    }
+    return prefix + 'VITE_BASE_URL in extension/.env prüfen: genau die Adresse, unter der ChurchTools im Browser läuft. ' + restart;
 }
 
 /** Vite proxy options for /api with the session's credentials. */

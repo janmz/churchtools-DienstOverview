@@ -3,6 +3,27 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [1.0.2.27] - 2026-12-08 17:49:33
+
+- Feature: Reworked README
+
+### Geändert
+
+- Entwicklungs-Proxy: Leitet ChurchTools auf `find.church.tools` weiter,
+  meldet die Erweiterung jetzt ausdrücklich, dass es keine Instanz mit
+  diesem Namen gibt, und nennt Nebeninstanz/`CT_MAIN_URL`.
+- Kopfkommentar von `dienstoverview.go` mit `Description:`-Zeile, damit
+  releaseBuild Version und ChangeLog im Kopf nachführt.
+
+### Dokumentation
+
+- README (DE/EN) neu gegliedert: Einleitung (Problem, Voraussetzungen),
+  Nutzung (Kommandozeile, Erweiterung, lokale Erweiterung), Installation
+  (Download, Einrichten, lokaler Start, Installation in ChurchTools, selbst
+  bauen), Datenschutz, Hinweise, Lizenz. Schritt-für-Schritt-Anleitungen für
+  Nicht-IT-Fachleute, Ordneraufbau nur wie durch den GitHub-Download
+  vorgegeben, geschätzter Platzbedarf je Variante.
+
 ## [1.0.1.25] - 2026-11-30 16:13:19
 
 Nutzt die Bibliothek `churchtools-utilities` v1.1.0.
