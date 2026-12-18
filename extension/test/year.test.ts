@@ -61,10 +61,10 @@ describe('annual plan', () => {
         // 11 Jan: requested person yellow, selected event marked, two events in one cell.
         expect(html).toMatch(/<tr data-day="2026-01-11" data-upcoming><th scope="row" class="dov-yp-date">/);
         expect(html).toContain('class="dov-yp-ev dov-yp-requested dov-yp-selected" data-action="select-event" data-event="3"');
-        expect(html).toContain('<span class="dov-yp-req" title="angefragt, noch nicht zugesagt">Person B</span>');
+        expect(html).toContain('<span class="dov-yp-req" title="Termin unten zum Planen öffnen\nPerson B: angefragt, noch nicht zugesagt">Person B</span>');
         expect(html.match(/data-event="4"/g)).toHaveLength(2); // name and persons cell
         // Event names open the event in ChurchTools in a new tab.
-        expect(html).toContain('<div class="dov-yp-ev dov-yp-selected" data-action="select-event" data-event="3" title="Termin planen"><span class="dov-time">10:00</span> <a class="dov-yp-link" href="https://example.church.tools/?q=churchservice&amp;id=3" target="_blank" rel="noopener noreferrer" data-action="open-link"');
+        expect(html).toContain('<div class="dov-yp-ev dov-yp-selected" data-action="select-event" data-event="3" title="Termin unten zum Planen öffnen"><span class="dov-time">10:00</span> <a class="dov-yp-link" href="https://example.church.tools/?q=churchservice&amp;id=3" target="_blank" rel="noopener noreferrer" data-action="open-link"');
         expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>)[^])*<a /); // no link inside a button
         // Campus B has nothing on 11 Jan: empty, not selectable.
         const row11 = html.slice(html.indexOf('data-day="2026-01-11"'));

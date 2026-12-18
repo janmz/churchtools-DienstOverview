@@ -15,6 +15,7 @@ import {
     addMonths,
     assignServiceRequest,
     buildServiceCategories,
+    campusResolver,
     candidateEntries,
     categoryServiceIds,
     dayKey,
@@ -41,7 +42,7 @@ import {
     type ServiceCategory,
     type ServiceGroup,
 } from '@janmz/churchtools-utilities';
-import { defaultServiceId, foreignGroups, mergeCandidates, planAssignment, type PlanCandidate } from './assign';
+import { defaultServiceId, foreignGroups, hiddenNote, mergeCandidates, planAssignment, removeUnavailable, type PlanCandidate } from './assign';
 import { buildOverview, buildYearRows, categoryCampuses, type EventOverview, type MasterData } from './overview';
 import {
     describeLoadError,
@@ -55,6 +56,7 @@ import {
     renderSummary,
     renderToolbar,
     renderYear,
+    TIPS,
     type CandidatePane,
     type StatusMessage,
     type ViewMode,
@@ -64,7 +66,9 @@ import { clampSplit, SPLIT_DEFAULT, SPLIT_MAX, SPLIT_MIN, SPLIT_STEP, splitFromP
 import './styles.css';
 
 const PREF_KEY = `dienstoverview:${import.meta.env.VITE_KEY ?? 'dev'}:prefs`;
-const MOCK = import.meta.env.VITE_MOCK === '1';
+// Sample data only in `npm run dev`: a release build (npm run deploy) never
+// contains it, even if extension/.env sets VITE_MOCK=1.
+const MOCK = import.meta.env.DEV && import.meta.env.VITE_MOCK === '1';
 
 /** Persisted preferences (no personal data). */
 interface Prefs {
@@ -98,7 +102,7 @@ root.innerHTML = `<div class="dov">
 <div data-part="legend">${renderLegend()}</div>
 </div>
 </section>
-<div class="dov-splitter" data-part="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Aufteilung zwischen Übersicht und Planung" aria-valuemin="${SPLIT_MIN * 100}" aria-valuemax="${SPLIT_MAX * 100}" title="Ziehen, um die Aufteilung zu ändern (Doppelklick: zurücksetzen)"></div>
+<div class="dov-splitter" data-part="splitter" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Aufteilung zwischen Übersicht und Planung" aria-valuemin="${SPLIT_MIN * 100}" aria-valuemax="${SPLIT_MAX * 100}" title="${escapeHtml(TIPS.splitter)}"></div>
 <div class="dov-bottom">
 <section class="dov-pane dov-details" data-part="details" aria-label="Termin planen" aria-live="polite"></section>
 <aside class="dov-pane dov-candidates" data-part="candidates" aria-label="Mögliche Personen"></aside>
@@ -106,7 +110,7 @@ root.innerHTML = `<div class="dov">
 </div>
 <dialog class="dov-dialog" data-part="dialog"><form method="dialog">
 <p data-part="dialog-text"></p>
-<div class="dov-dialog-actions"><button value="cancel" type="submit">Abbrechen</button><button value="ok" type="submit" class="dov-danger">Ersetzen</button></div>
+<div class="dov-dialog-actions"><button value="cancel" type="submit" title="${escapeHtml(TIPS.dialogCancel)}">Abbrechen</button><button value="ok" type="submit" class="dov-danger" title="${escapeHtml(TIPS.dialogReplace)}">Ersetzen</button></div>
 </form></dialog>
 </div>`;
 
@@ -191,7 +195,7 @@ function showError(error: unknown): void {
     content.setAttribute('aria-busy', 'false');
     content.innerHTML = `<div class="dov-error" role="alert"><strong>Fehler beim Laden.</strong> ${escapeHtml(message)}
 <br>${escapeHtml(hint)}
-<button type="button" data-action="retry">Erneut versuchen</button></div>`;
+<button type="button" data-action="retry" title="${escapeHtml(TIPS.retry)}">Erneut versuchen</button></div>`;
 }
 
 const serviceName = (serviceId: number): string => {
@@ -275,10 +279,21 @@ function loadCandidates(eventId: number, serviceId: number): void {
     Promise.all([candidatesOf(eventId, serviceId), allCampuses && ev ? foreignCandidates(ev, serviceId) : Promise.resolve({ foreign: [], note: undefined })])
         .then(([own, { foreign, note }]) => {
             const records = monthEvents.find((e) => e.id === eventId)?.eventServices ?? [];
-            // Assignments of the day at all campuses (for "Macht schon …").
+            // Events of the day at all campuses: "Macht schon …" and the rules
+            // who may not be offered (other campus, same category here).
             const day = ev ? dayKey(ev.start) : '';
-            const dayRecords = monthEvents.filter((e) => dayKey(new Date(e.startDate)) === day).flatMap((e) => e.eventServices ?? []);
-            candidateCache.set(key, { state: 'ready', entries: mergeCandidates(own, foreign, records, dayRecords, serviceId, serviceName), note });
+            const resolve = campusResolver(master.calendars, master.campuses);
+            const dayEvents = monthEvents
+                .filter((e) => dayKey(new Date(e.startDate)) === day)
+                .map((e) => ({ eventId: e.id, campus: resolve(e), canceled: e.isCanceled, records: e.eventServices ?? [] }));
+            const dayRecords = dayEvents.flatMap((e) => e.records);
+            const merged = mergeCandidates(own, foreign, records, dayRecords, serviceId, serviceName);
+            const categoryIds = currentCategory ? categoryServiceIds(currentCategory, master.services) : new Set<number>();
+            const { entries, hidden } = ev
+                ? removeUnavailable(merged, { eventId, campusId: ev.campus.id, serviceId }, dayEvents, categoryIds, serviceName)
+                : { entries: merged, hidden: [] };
+            const notes = [note, hiddenNote(hidden)].filter(Boolean).join(' ');
+            candidateCache.set(key, { state: 'ready', entries, note: notes || undefined });
         })
         .catch((error: unknown) => {
             const { message, hint } = describeLoadError(error, import.meta.env.DEV);

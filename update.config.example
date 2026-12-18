@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "type": "go",
+
+  "build": {
+    "commands_after_increment": [
+      {
+        "name": "Erweiterung bauen und paketieren (extension/releases)",
+        "run": ["npm", "--prefix", "extension", "run", "deploy"]
+      }
+    ]
+  }
+}

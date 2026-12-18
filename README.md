@@ -217,8 +217,14 @@ it.
    service (members of its groups).
    - People reported absent or already assigned to this service are left
      out.
-   - People with another service on the same day are **grey**, with the
-     service group in brackets, e.g. "Person B (Ton)".
+   - People with another service at the same campus on the same day are
+     **grey**, with the service group in brackets, e.g. "Person B (Kaffee)".
+   - Not offered are people with a service at **another campus** on the same
+     day (nobody can be in two places at once) and people who already have a
+     service of the **selected category** in this event (e.g. not both sound
+     and lights in one service). Someone making coffee can still preach at
+     the same campus. The hidden people are listed with the reason below the
+     list.
    - People who have declined this service before are shown in brackets as
      in ChurchTools, e.g. "(Person F)".
    - If an event has several matching services, click a service or slot to
@@ -465,7 +471,10 @@ For an **update**, simply upload the newer ZIP file the same way.
 You can also build the extension yourself (e.g. after your own changes):
 carry out steps 1–3 from [3.3](#33-run-the-extension-locally), then enter
 `npm run deploy` in the folder `extension`. The ZIP file is then in
-`extension/releases/`.
+`extension/releases/` (older packages there are removed). Ready-made
+packages are attached to every
+[release](https://github.com/janmz/churchtools-DienstOverview/releases). Sample data (`VITE_MOCK=1`) only exists with
+`npm run dev`, never in the package.
 
 ### 3.5 Build the command-line program yourself (optional)
 

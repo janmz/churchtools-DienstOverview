@@ -147,3 +147,73 @@ export function mergeCandidates(
     extra.sort((a, b) => Number(a.busyWith.length > 0) - Number(b.busyWith.length > 0) || b.score - a.score || a.name.localeCompare(b.name, 'de'));
     return [...own, ...extra];
 }
+
+/** One event of the planned event's day (any campus) with its assignments. */
+export interface DayEvent {
+    eventId: number;
+    campus: CampusRef;
+    canceled: boolean;
+    records: EventService[];
+}
+
+/** Candidate left out of the list, with the services that block them. */
+export interface HiddenCandidate {
+    personId: number;
+    name: string;
+    /** e.g. "Kaffee (Standort B)" or "Technik Licht (hier)". */
+    reasons: string[];
+}
+
+/**
+ * Removes candidates who cannot take the service:
+ * - a service (requested or confirmed) at another campus on the same day –
+ *   nobody can serve in two places at once;
+ * - another service of the selected category (`categoryServiceIds`) in the
+ *   same event – e.g. not both technical services of one service.
+ * Other services at the same campus stay allowed (shown as "Macht schon …").
+ * Canceled events do not count. Returns the remaining candidates and the
+ * hidden ones (for a note).
+ */
+export function removeUnavailable(
+    entries: PlanCandidate[],
+    target: { eventId: number; campusId: number; serviceId: number },
+    dayEvents: DayEvent[],
+    categoryServiceIds: Set<number>,
+    serviceName: (serviceId: number) => string,
+): { entries: PlanCandidate[]; hidden: HiddenCandidate[] } {
+    const blocked = new Map<number, string[]>();
+    const block = (personId: number, reason: string): void => {
+        const reasons = blocked.get(personId) ?? [];
+        if (!reasons.includes(reason)) reasons.push(reason);
+        blocked.set(personId, reasons);
+    };
+    for (const ev of dayEvents) {
+        if (ev.canceled) continue;
+        const otherCampus = ev.campus.id !== target.campusId;
+        const sameEvent = ev.eventId === target.eventId;
+        for (const record of ev.records) {
+            const personId = domainId(record.person);
+            if (!record.isValid || personId <= 0) continue;
+            if (otherCampus) {
+                block(personId, `${serviceName(record.serviceId)} (${ev.campus.short})`);
+            } else if (sameEvent && record.serviceId !== target.serviceId && categoryServiceIds.has(record.serviceId)) {
+                block(personId, `${serviceName(record.serviceId)} (hier)`);
+            }
+        }
+    }
+    const kept: PlanCandidate[] = [];
+    const hidden: HiddenCandidate[] = [];
+    for (const entry of entries) {
+        const reasons = blocked.get(entry.personId);
+        if (reasons) hidden.push({ personId: entry.personId, name: entry.name, reasons });
+        else kept.push(entry);
+    }
+    return { entries: kept, hidden };
+}
+
+/** Note below the candidate list naming the hidden persons ('' if none). */
+export function hiddenNote(hidden: HiddenCandidate[]): string {
+    if (!hidden.length) return '';
+    const list = hidden.map((h) => `${h.name}: ${h.reasons.join(', ')}`).join('; ');
+    return `Nicht angeboten (Dienst an einem anderen Standort am selben Tag oder schon ein Dienst dieser Kategorie hier): ${list}.`;
+}

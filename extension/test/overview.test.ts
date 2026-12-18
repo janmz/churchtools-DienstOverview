@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCategories, buildServiceCategories, type CtEvent, type EventService } from '@janmz/churchtools-utilities';
-import { buildOverview, categoryCampuses, eventUrl, totals, type MasterData } from '../src/overview';
-import { describeLoadError, renderCampusFilter, renderEvent, renderMonth, renderToolbar, type ViewState } from '../src/view';
+import { buildOverview, buildYearRows, categoryCampuses, eventUrl, totals, type MasterData } from '../src/overview';
+import { describeLoadError, renderCampusFilter, renderEvent, renderMonth, renderToolbar, renderYear, TIPS, type ViewState } from '../src/view';
 import { readProjectVersion } from '../vite.config';
 
 const master: MasterData = {
@@ -119,7 +119,7 @@ describe('view', () => {
     it('escapes names and marks open slots', () => {
         const html = renderEvent(result[1]!, 'https://x.church.tools/');
         expect(html).toContain('dov-has-open');
-        expect(html).toContain('<span class="dov-slot dov-open" title="Offene Position">OFFEN</span>');
+        expect(html).toContain('<span class="dov-slot dov-open" title="Termin unten zum Planen öffnen\nOffene Position">OFFEN</span>');
         expect(html).toContain('href="https://x.church.tools/?q=churchservice&amp;id=1"');
         expect(renderEvent(result[0]!, 'https://x')).toContain('Anna &lt;b&gt;');
         expect(renderEvent(result[0]!, 'https://x')).not.toContain('<b>');
@@ -134,7 +134,7 @@ describe('view', () => {
 
     it('makes events in the month grid selectable for planning', () => {
         const html = renderMonth({ ...state, selectedEventId: 2 }, result, 'https://x');
-        expect(html).toContain('class="dov-mini dov-mini-selected" data-action="select-event" data-event="2" data-day="2026-12-06" title="Termin planen"');
+        expect(html).toContain('class="dov-mini dov-mini-selected" data-action="select-event" data-event="2" data-day="2026-12-06" title="Termin unten zum Planen öffnen"');
         expect(html).toContain('data-action="select-event" data-event="1" data-day="2026-12-06"');
     });
 
@@ -143,14 +143,14 @@ describe('view', () => {
         const html = renderToolbar(state, categories, campuses);
         expect(html.indexOf('data-action="only-open"')).toBeLessThan(html.indexOf('data-part="campus-filter"'));
         expect(html).toContain('<details class="dov-filter dov-filter-on" data-part="campus-filter">');
-        expect(html).toContain('<summary>Standorte: 1 von 2</summary>');
-        expect(html).toContain('data-action="campus-all">Alle</button><button type="button" data-action="campus-none">Keine</button>');
+        expect(html).toContain('<summary title="Standorte ein- oder ausblenden">Standorte: 1 von 2</summary>');
+        expect(html).toContain('data-action="campus-all" title="Alle Standorte einblenden">Alle</button><button type="button" data-action="campus-none" title="Alle Standorte ausblenden">Keine</button>');
         expect(html).toContain('data-campus="2"> Standort Ü</label>');
         expect(html).toContain('data-campus="1" checked> Standort A</label>');
         expect(renderToolbar(state, categories, campuses, true)).toContain('data-part="campus-filter" open>');
         const all = renderCampusFilter([], campuses, false);
         expect(all).toContain('<details class="dov-filter" data-part="campus-filter">');
-        expect(all).toContain('<summary>Standorte: Alle</summary>');
+        expect(all).toContain('<summary title="Standorte ein- oder ausblenden">Standorte: Alle</summary>');
         expect(renderCampusFilter([1, 2], campuses, false)).toContain('Standorte: Keine');
         expect(renderToolbar(state, categories, campuses.slice(0, 1))).not.toContain('campus-filter');
         // One kind only: plain list without sections.
@@ -158,7 +158,7 @@ describe('view', () => {
         expect(html).not.toContain('<optgroup');
         const services = buildServiceCategories([{ id: 50, name: 'Predigt A', serviceGroupId: 100, sortKey: 1 }], []);
         const onlyServices = renderToolbar(state, services, []);
-        expect(onlyServices).toContain('<label class="dov-field">Dienst\n<select data-action="category"><option value="service:predigt">Predigt</option></select>');
+        expect(onlyServices).toContain('<label class="dov-field" title="Wählen, welche Dienste angezeigt werden; gleichnamige Dienste aller Standorte werden zusammengefasst">Dienst\n<select data-action="category"><option value="service:predigt">Predigt</option></select>');
         // Both kinds: sections.
         const withServices = renderToolbar(state, [...categories, ...services], []);
         expect(withServices).toContain('<optgroup label="Dienste"><option value="service:predigt">Predigt</option></optgroup>');
@@ -167,8 +167,35 @@ describe('view', () => {
     it('offers the view as a drop-down and "Aktuell" instead of "Heute"', () => {
         const html = renderToolbar({ ...state, view: 'year' }, categories, []);
         expect(html).toContain('<select data-action="view"><option value="month">Monat</option><option value="list">Liste</option><option value="year" selected>Jahresplan</option></select>');
-        expect(html).toContain('data-action="today" title="Aktuelles Jahr">Aktuell</button>');
+        expect(html).toContain('data-action="today" title="Zum aktuellen Jahr">Aktuell</button>');
         expect(html).not.toContain('Heute');
+    });
+
+    it('gives every control a tooltip and the same text for the same function', () => {
+        const campuses = categoryCampuses(technik, master, result);
+        const html = [
+            renderToolbar(state, categories, campuses),
+            renderMonth({ ...state, selectedEventId: 2 }, result, 'https://x'),
+            renderEvent(result[1]!, 'https://x'),
+            renderYear(buildYearRows(result, [1, 2]), campuses, 'https://x', null, 'leer'),
+        ].join('');
+        // Every element that opens an event for planning: one text.
+        const planTitles = [...html.matchAll(/<[^>]*data-action="select-event"[^>]*>/g)].map((m) => /title="([^"]*)"/.exec(m[0])?.[1]);
+        expect(planTitles.length).toBeGreaterThan(5);
+        expect(new Set(planTitles)).toEqual(new Set([TIPS.planEvent]));
+        // Slot chips and campus badges inside an event block do the same;
+        // their status or the full campus name follows on a second line.
+        expect(html).toContain(`<span class="dov-slot dov-open" title="${TIPS.planEvent}\nOffene Position">OFFEN</span>`);
+        const chipTitles = [...html.matchAll(/<span class="dov-(?:slot|campus)[^"]*" title="([^"]*)"/g)].map((m) => m[1]!.split('\n')[0]);
+        expect(chipTitles.length).toBeGreaterThan(3);
+        expect(new Set(chipTitles)).toEqual(new Set([TIPS.planEvent]));
+        // Every button, select (via its label), checkbox (via its label) and link has a tooltip.
+        for (const tag of html.match(/<(button|a|summary)\b[^>]*>/g) ?? []) {
+            expect(tag).toMatch(/ title="[^"]+"/);
+        }
+        for (const label of html.match(/<label\b[^>]*>/g) ?? []) {
+            expect(label).toMatch(/ title="[^"]+"/);
+        }
     });
 });
 

@@ -44,12 +44,56 @@ const num = (value: unknown): string => {
     return Number.isSafeInteger(n) ? String(n) : '0';
 };
 
-const STATE_LABEL: Record<Slot['state'], string> = { open: 'offen', requested: 'angefragt', confirmed: 'zugesagt' };
+/**
+ * Tooltips of all controls, one text per function: elements that do the same
+ * (e.g. every part of an event that opens it for planning) use the same text.
+ */
+export const TIPS = {
+    planEvent: 'Termin unten zum Planen öffnen',
+    selectDay: 'Termine dieses Tages anzeigen und den ersten unten zum Planen öffnen',
+    openInChurchTools: 'Termin in ChurchTools öffnen',
+    openInChurchToolsTab: 'Termin in ChurchTools öffnen (neuer Tab)',
+    category: 'Wählen, welche Dienste angezeigt werden; gleichnamige Dienste aller Standorte werden zusammengefasst',
+    prevMonth: 'Zum vorherigen Monat',
+    prevYear: 'Zum vorherigen Jahr',
+    currentMonth: 'Zum aktuellen Monat',
+    currentYear: 'Zum aktuellen Jahr',
+    nextMonth: 'Zum nächsten Monat',
+    nextYear: 'Zum nächsten Jahr',
+    view: 'Darstellung wählen: Monat, Liste oder Jahresplan',
+    onlyOpen: 'Nur Termine mit offenen Positionen anzeigen',
+    campusFilter: 'Standorte ein- oder ausblenden',
+    campusAll: 'Alle Standorte einblenden',
+    campusNone: 'Alle Standorte ausblenden',
+    campusToggle: 'Diesen Standort ein- oder ausblenden',
+    selectService: 'Dienst auswählen; rechts erscheinen die möglichen Personen',
+    dropHere: 'Person von rechts auf diesen Platz ziehen – oder Person antippen und dann diesen Platz',
+    assignHere: 'Ausgewählte Person auf diesen Platz einteilen (sie wird angefragt)',
+    allCampuses: 'Auch Personen aus den Gruppen dieses Dienstes an anderen Standorten anbieten',
+    pick: 'Auf einen Platz ziehen – oder antippen und dann den Platz wählen',
+    splitter: 'Ziehen, um die Aufteilung zu ändern (Doppelklick: zurücksetzen)',
+    retry: 'Daten erneut laden',
+    dialogCancel: 'Nichts ändern',
+    dialogReplace: 'Bisherige Person ersetzen; die neue Person wird angefragt',
+} as const;
+
+/**
+ * ` title="…"` attribute for a tooltip: the action text (TIPS) first, details
+ * such as a status on further lines.
+ */
+const tip = (text: string, ...details: string[]): string => ` title="${escapeHtml([text, ...details.filter(Boolean)].join('\n'))}"`;
+
+const STATE_LABEL: Record<Slot['state'], string> = { open: 'offen', requested: 'angefragt, noch nicht zugesagt', confirmed: 'zugesagt' };
+
+/** Status line of a slot for tooltips, e.g. "Person A: angefragt, noch nicht zugesagt". */
+export function slotStatus(slot: Slot): string {
+    return slot.state === 'open' ? 'Offene Position' : `${slot.name || 'besetzt'}: ${STATE_LABEL[slot.state]}`;
+}
 
 function slotChip(slot: Slot): string {
     const text = slot.state === 'open' ? 'OFFEN' : slot.name || 'besetzt';
-    const title = slot.state === 'open' ? 'Offene Position' : `${slot.name || 'besetzt'} – ${STATE_LABEL[slot.state]}`;
-    return `<span class="dov-slot dov-${slot.state}" title="${escapeHtml(title)}">${escapeHtml(text)}</span>`;
+    // The chip is part of the event block: a click opens the event for planning.
+    return `<span class="dov-slot dov-${slot.state}"${tip(TIPS.planEvent, slotStatus(slot))}>${escapeHtml(text)}</span>`;
 }
 
 function countBadges(counts: Counts, withZero = false): string {
@@ -69,13 +113,13 @@ export function renderEvent(ev: EventOverview, baseUrl: string, selectedEventId:
     const services = ev.services
         .map((svc) => `<div class="dov-svc"><span class="dov-svc-name">${escapeHtml(svc.name)}</span><span class="dov-slots">${svc.slots.map(slotChip).join('')}</span></div>`)
         .join('');
-    return `<article class="dov-event${ev.counts.open ? ' dov-has-open' : ''}${selected ? ' dov-event-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}">
+    return `<article class="dov-event${ev.counts.open ? ' dov-has-open' : ''}${selected ? ' dov-event-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}"${tip(TIPS.planEvent)}>
 <header class="dov-event-head">
 <span class="dov-time">${escapeHtml(formatTime(ev.start))}</span>
-<a class="dov-event-name" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_top" data-action="open-link">${escapeHtml(ev.name)}</a>
-<span class="dov-campus" title="${escapeHtml(ev.campus.name)}">${escapeHtml(ev.campus.short)}</span>
+<a class="dov-event-name" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_top" data-action="open-link"${tip(TIPS.openInChurchTools)}>${escapeHtml(ev.name)}</a>
+<span class="dov-campus"${tip(TIPS.planEvent, ev.campus.name)}>${escapeHtml(ev.campus.short)}</span>
 ${countBadges(ev.counts)}
-<button type="button" class="dov-plan" data-action="select-event" data-event="${num(ev.eventId)}" aria-pressed="${selected}">Planen</button>
+<button type="button" class="dov-plan" data-action="select-event" data-event="${num(ev.eventId)}" aria-pressed="${selected}"${tip(TIPS.planEvent)}>Planen</button>
 </header>
 ${services}
 </article>`;
@@ -105,7 +149,7 @@ function yearPersons(ev: EventOverview): string {
                 .map((slot) => {
                     if (slot.state === 'open') return '<strong class="dov-yp-gap">offen</strong>';
                     const name = escapeHtml(slot.name || 'besetzt');
-                    return slot.state === 'requested' ? `<span class="dov-yp-req" title="angefragt, noch nicht zugesagt">${name}</span>` : name;
+                    return slot.state === 'requested' ? `<span class="dov-yp-req"${tip(TIPS.planEvent, slotStatus(slot))}>${name}</span>` : name;
                 })
                 .join(', ');
             return `<span class="dov-yp-svc">${prefix ? `${escapeHtml(svc.name)}: ` : ''}${names}</span>`;
@@ -140,13 +184,13 @@ export function renderYear(rows: YearRow[], campuses: CampusRef[], baseUrl: stri
                         return `<td class="dov-yp-name${alt(i)}"></td><td class="dov-yp-persons${alt(i)}"></td>`;
                     }
                     const block = (ev: EventOverview, content: string, extra: string) =>
-                        `<button type="button" class="dov-yp-ev${extra}${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" title="${escapeHtml(`${ev.name}, ${formatTime(ev.start)} – planen`)}">${content}</button>`;
+                        `<button type="button" class="dov-yp-ev${extra}${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}"${tip(TIPS.planEvent)}>${content}</button>`;
                     // Name block: the name opens the event in ChurchTools in a
                     // new tab; the rest of the block selects it for planning.
                     // (A link must not sit inside a button, so this is a div;
                     // the persons button next to it is the keyboard target.)
                     const names = list
-                        .map((ev) => `<div class="dov-yp-ev${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" title="Termin planen"><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <a class="dov-yp-link" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_blank" rel="noopener noreferrer" data-action="open-link" title="${escapeHtml(`${ev.name} in ChurchTools öffnen (neuer Tab)`)}">${escapeHtml(ev.name)}</a></div>`)
+                        .map((ev) => `<div class="dov-yp-ev${ev.eventId === selectedEventId ? ' dov-yp-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}"${tip(TIPS.planEvent)}><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <a class="dov-yp-link" href="${escapeHtml(eventUrl(baseUrl, ev.eventId))}" target="_blank" rel="noopener noreferrer" data-action="open-link"${tip(TIPS.openInChurchToolsTab)}>${escapeHtml(ev.name)}</a></div>`)
                         .join('');
                     const persons = list.map((ev) => block(ev, yearPersons(ev), ` dov-yp-${eventState(ev)}`)).join('');
                     // The cell takes the most urgent colour of its events, so
@@ -189,10 +233,10 @@ export function renderMonth(state: ViewState, events: EventOverview[], baseUrl: 
             const items = list
                 // Clicking an event selects it for planning (and its day);
                 // clicking elsewhere in the cell only selects the day.
-                .map((ev) => `<li class="dov-mini${ev.counts.open ? ' dov-mini-open' : ''}${ev.eventId === state.selectedEventId ? ' dov-mini-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" data-day="${key}" title="Termin planen"><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <span class="dov-campus">${escapeHtml(ev.campus.short)}</span> <span class="dov-mini-name">${escapeHtml(ev.name)}</span>${ev.counts.open ? ` <strong class="dov-mini-count">${ev.counts.open} offen</strong>` : ''}</li>`)
+                .map((ev) => `<li class="dov-mini${ev.counts.open ? ' dov-mini-open' : ''}${ev.eventId === state.selectedEventId ? ' dov-mini-selected' : ''}" data-action="select-event" data-event="${num(ev.eventId)}" data-day="${key}"${tip(TIPS.planEvent)}><span class="dov-time">${escapeHtml(formatTime(ev.start))}</span> <span class="dov-campus"${tip(TIPS.planEvent, ev.campus.name)}>${escapeHtml(ev.campus.short)}</span> <span class="dov-mini-name">${escapeHtml(ev.name)}</span>${ev.counts.open ? ` <strong class="dov-mini-count">${ev.counts.open} offen</strong>` : ''}</li>`)
                 .join('');
             const label = `${formatDayLong(day)}: ${list.length} Termine${counts.open ? `, ${counts.open} offen` : ''}`;
-            return `<button type="button" class="${classes}" data-action="select-day" data-day="${key}" aria-label="${escapeHtml(label)}" aria-pressed="${key === state.selectedDay}">
+            return `<button type="button" class="${classes}" data-action="select-day" data-day="${key}" aria-label="${escapeHtml(label)}" aria-pressed="${key === state.selectedDay}"${tip(TIPS.selectDay)}>
 <span class="dov-daynum">${day.getDate()}</span>${counts.open ? `<span class="dov-daycount">${counts.open}</span>` : ''}
 <ul class="dov-minis">${items}</ul></button>`;
         })
@@ -224,17 +268,17 @@ export function renderToolbar(state: ViewState, categories: ServiceCategory[], c
     const fieldLabel = kinds.length === 1 && kinds[0]?.kind === 'service' ? 'Dienst' : 'Dienstgruppe oder Dienst';
     const view = (value: ViewMode, label: string) => `<option value="${value}"${state.view === value ? ' selected' : ''}>${label}</option>`;
     return `<div class="dov-toolbar">
-<label class="dov-field">${fieldLabel}
+<label class="dov-field"${tip(TIPS.category)}>${fieldLabel}
 <select data-action="category">${options}</select></label>
-<div class="dov-nav" role="group" aria-label="Monat">
-<button type="button" data-action="prev" aria-label="${year ? 'Vorheriges Jahr' : 'Vorheriger Monat'}">‹</button>
-<button type="button" data-action="today" title="${year ? 'Aktuelles Jahr' : 'Aktueller Monat'}">Aktuell</button>
-<button type="button" data-action="next" aria-label="${year ? 'Nächstes Jahr' : 'Nächster Monat'}">›</button>
+<div class="dov-nav" role="group" aria-label="${year ? 'Jahr' : 'Monat'}">
+<button type="button" data-action="prev" aria-label="${year ? TIPS.prevYear : TIPS.prevMonth}"${tip(year ? TIPS.prevYear : TIPS.prevMonth)}>‹</button>
+<button type="button" data-action="today"${tip(year ? TIPS.currentYear : TIPS.currentMonth)}>Aktuell</button>
+<button type="button" data-action="next" aria-label="${year ? TIPS.nextYear : TIPS.nextMonth}"${tip(year ? TIPS.nextYear : TIPS.nextMonth)}>›</button>
 <strong class="dov-month">${escapeHtml(year ? String(state.month.getFullYear()) : formatMonth(state.month))}</strong>
 </div>
-<label class="dov-field dov-view-field">Ansicht
+<label class="dov-field dov-view-field"${tip(TIPS.view)}>Ansicht
 <select data-action="view">${view('month', 'Monat')}${view('list', 'Liste')}${view('year', 'Jahresplan')}</select></label>
-<label class="dov-check"><input type="checkbox" data-action="only-open"${state.onlyOpen ? ' checked' : ''}> nur offene</label>
+<label class="dov-check"${tip(TIPS.onlyOpen)}><input type="checkbox" data-action="only-open"${state.onlyOpen ? ' checked' : ''}> nur offene</label>
 ${campuses.length > 1 ? renderCampusFilter(state.hiddenCampusIds, campuses, campusMenuOpen) : ''}
 </div>`;
 }
@@ -250,13 +294,13 @@ export function renderCampusFilter(hiddenCampusIds: number[], campuses: CampusRe
     const items = campuses
         .map((c) => {
             const checked = !hiddenCampusIds.includes(c.id);
-            return `<li><label class="dov-check"><input type="checkbox" data-action="toggle-campus" data-campus="${num(c.id)}"${checked ? ' checked' : ''}> ${escapeHtml(c.name)}</label></li>`;
+            return `<li><label class="dov-check"${tip(TIPS.campusToggle)}><input type="checkbox" data-action="toggle-campus" data-campus="${num(c.id)}"${checked ? ' checked' : ''}> ${escapeHtml(c.name)}</label></li>`;
         })
         .join('');
     return `<details class="dov-filter${shown < campuses.length ? ' dov-filter-on' : ''}" data-part="campus-filter"${open ? ' open' : ''}>
-<summary>Standorte: ${label}</summary>
+<summary${tip(TIPS.campusFilter)}>Standorte: ${label}</summary>
 <div class="dov-filter-menu" role="group" aria-label="Standorte">
-<div class="dov-filter-all"><button type="button" data-action="campus-all">Alle</button><button type="button" data-action="campus-none">Keine</button></div>
+<div class="dov-filter-all"><button type="button" data-action="campus-all"${tip(TIPS.campusAll)}>Alle</button><button type="button" data-action="campus-none"${tip(TIPS.campusNone)}>Keine</button></div>
 <ul class="dov-filter-list">${items}</ul>
 </div>
 </details>`;
@@ -352,20 +396,21 @@ export function renderEventDetail(ev: EventOverview | null, opts: DetailOptions)
             const slots = svc.slots
                 .map((slot) => {
                     const text = slot.state === 'open' ? 'OFFEN' : slot.name || 'besetzt';
-                    const action = opts.pickedPersonId && active ? ' – hier einteilen' : '';
-                    const title = `${slot.state === 'open' ? 'Offene Position' : `${slot.name || 'besetzt'} – ${STATE_LABEL[slot.state]}`}${action}`;
-                    return `<button type="button" class="dov-slot dov-${slot.state} dov-drop${active ? ' dov-drop-active' : ''}" data-action="slot" data-service="${num(svc.serviceId)}" data-request="${num(slot.requestId)}" title="${escapeHtml(title)}">${escapeHtml(text)}</button>`;
+                    // Same function, same text as main.ts's 'slot' action: a
+                    // slot of another service selects that service.
+                    const title = !active ? TIPS.selectService : opts.pickedPersonId ? TIPS.assignHere : TIPS.dropHere;
+                    return `<button type="button" class="dov-slot dov-${slot.state} dov-drop${active ? ' dov-drop-active' : ''}" data-action="slot" data-service="${num(svc.serviceId)}" data-request="${num(slot.requestId)}"${tip(title, slotStatus(slot))}>${escapeHtml(text)}</button>`;
                 })
                 .join('');
             return `<div class="dov-dsvc${active ? ' dov-dsvc-selected' : ''}">
-<button type="button" class="dov-dsvc-name" data-action="select-service" data-service="${num(svc.serviceId)}" aria-pressed="${active}">${escapeHtml(svc.name)}</button>
+<button type="button" class="dov-dsvc-name" data-action="select-service" data-service="${num(svc.serviceId)}" aria-pressed="${active}"${tip(TIPS.selectService)}>${escapeHtml(svc.name)}</button>
 <span class="dov-slots">${slots}</span></div>`;
         })
         .join('');
     const status = opts.status ? `<p class="dov-status dov-status-${opts.status.kind}" role="status">${escapeHtml(opts.status.text)}</p>` : '<p class="dov-status" role="status"></p>';
     return `<header class="dov-detail-head">
 <span class="dov-time">${escapeHtml(formatDayLong(ev.start))}, ${escapeHtml(formatTime(ev.start))}–${escapeHtml(formatTime(ev.end))}</span>
-<a class="dov-event-name" href="${escapeHtml(eventUrl(opts.baseUrl, ev.eventId))}" target="_top">${escapeHtml(ev.name)}</a>
+<a class="dov-event-name" href="${escapeHtml(eventUrl(opts.baseUrl, ev.eventId))}" target="_top"${tip(TIPS.openInChurchTools)}>${escapeHtml(ev.name)}</a>
 <span class="dov-campus" title="${escapeHtml(ev.campus.name)}">${escapeHtml(ev.campus.short)}</span>
 </header>
 ${status}
@@ -402,7 +447,7 @@ export function renderCandidates(pane: CandidatePane): string {
         return '<p class="dov-hint">Termin auswählen, um die verfügbaren Personen zu sehen.</p>';
     }
     const head = `<div class="dov-cands-top"><h3 class="dov-cands-head">Mögliche Personen: ${escapeHtml(pane.serviceName)}</h3>
-<label class="dov-check dov-all-campuses" title="Auch Personen anderer Gemeinden anbieten (aus deren Termin am selben Tag)"><input type="checkbox" data-action="all-campuses"${pane.allCampuses ? ' checked' : ''}> alle Gemeinden</label></div>`;
+<label class="dov-check dov-all-campuses"${tip(TIPS.allCampuses)}><input type="checkbox" data-action="all-campuses"${pane.allCampuses ? ' checked' : ''}> alle Gemeinden</label></div>`;
     if (pane.state === 'loading') {
         return `${head}<p class="dov-empty dov-searching" role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>`;
     }
@@ -416,14 +461,16 @@ export function renderCandidates(pane: CandidatePane): string {
     const items = pane.entries
         .map((entry) => {
             const picked = entry.personId === pane.pickedPersonId;
+            // Same action text for every candidate; details on further lines.
             const tooltip = [
+                TIPS.pick,
                 entry.campus ? `Aus ${entry.campus.name}` : '',
                 entry.declined ? 'Hat für diesen Dienst schon einmal abgesagt' : '',
                 busyTooltip(entry.busyWith),
-            ].filter(Boolean).join('; ');
+            ].filter(Boolean).join('\n');
             const classes = ['dov-cand', entry.busyWith.length ? 'dov-busy' : '', entry.declined ? 'dov-declined' : '', entry.campus ? 'dov-foreign' : '', picked ? 'dov-picked' : ''].filter(Boolean).join(' ');
             const campus = entry.campus ? ` <span class="dov-campus">${escapeHtml(entry.campus.short)}</span>` : '';
-            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${num(entry.personId)}" aria-pressed="${picked}"${tooltip ? ` title="${escapeHtml(tooltip)}"` : ''}>${escapeHtml(candidateLabel(entry))}${campus}</button></li>`;
+            return `<li><button type="button" draggable="true" class="${classes}" data-action="pick" data-person="${num(entry.personId)}" aria-pressed="${picked}"${tip(tooltip)}>${escapeHtml(candidateLabel(entry))}${campus}</button></li>`;
         })
         .join('');
     return `${head}<p class="dov-hint">Auf einen Platz ziehen – oder antippen und dann den Platz wählen. Die Person wird angefragt.</p>${note}<ul class="dov-cands">${items}</ul>`;

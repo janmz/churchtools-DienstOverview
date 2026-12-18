@@ -56,7 +56,7 @@ describe('planning panes', () => {
 
     it('marks the slots of the selected service as drop targets', () => {
         const html = renderEventDetail(ev, { baseUrl: 'https://example.church.tools', selectedServiceId: 10, pickedPersonId: 3, status: { kind: 'info', text: 'ok <b>' } });
-        expect(html).toContain('data-action="slot" data-service="10" data-request="55" title="Offene Position – hier einteilen"');
+        expect(html).toContain('data-action="slot" data-service="10" data-request="55" title="Ausgewählte Person auf diesen Platz einteilen (sie wird angefragt)\nOffene Position"');
         expect(html).toContain('class="dov-slot dov-requested dov-drop dov-drop-active"');
         expect(html).toContain('Person &lt;A&gt;');
         expect(html).toContain('class="dov-slot dov-open dov-drop" data-action="slot" data-service="11"');
@@ -84,11 +84,11 @@ describe('planning panes', () => {
                 { personId: 5, name: 'Person E', busyWith: [], declined: true, score: 1 },
             ],
         });
-        expect(html).toContain('draggable="true" class="dov-cand dov-picked" data-action="pick" data-person="2" aria-pressed="true">Person B<');
+        expect(html).toContain('draggable="true" class="dov-cand dov-picked" data-action="pick" data-person="2" aria-pressed="true" title="Auf einen Platz ziehen – oder antippen und dann den Platz wählen">Person B<');
         // Busy elsewhere: service group (first word) appended, full name in the tooltip.
-        expect(html).toContain('class="dov-cand dov-busy" data-action="pick" data-person="4" aria-pressed="false" title="Macht schon Ton A am selben Tag">Person &quot;D&quot; (Ton)<');
+        expect(html).toContain('class="dov-cand dov-busy" data-action="pick" data-person="4" aria-pressed="false" title="Auf einen Platz ziehen – oder antippen und dann den Platz wählen\nMacht schon Ton A am selben Tag">Person &quot;D&quot; (Ton)<');
         // Declined before: name in parentheses, as in ChurchTools.
-        expect(html).toContain('class="dov-cand dov-declined" data-action="pick" data-person="5" aria-pressed="false" title="Hat für diesen Dienst schon einmal abgesagt">(Person E)<');
+        expect(html).toContain('class="dov-cand dov-declined" data-action="pick" data-person="5" aria-pressed="false" title="Auf einen Platz ziehen – oder antippen und dann den Platz wählen\nHat für diesen Dienst schon einmal abgesagt">(Person E)<');
         expect(renderCandidates({ state: 'ready', serviceName: 'X', pickedPersonId: null, entries: [], allCampuses: false })).toContain('Keine Person verfügbar');
         expect(renderCandidates({ state: 'none' })).toContain('Termin auswählen');
         expect(renderCandidates({ state: 'loading', serviceName: 'Predigt A', allCampuses: true })).toContain('role="status" aria-busy="true">Verfügbare Personen werden gesucht …</p>');

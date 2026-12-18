@@ -75,6 +75,16 @@ if (!names.includes('dist/index.html') || names.some((name) => !name.startsWith(
     process.exit(1);
 }
 
+// Only the current package stays, so releases/ always holds exactly the
+// version of version.go (local only; GitHub releases get theirs from the
+// release workflow).
+for (const name of readdirSync(releases)) {
+    if (/^dienstoverview-[0-9.]+\.zip$/.test(name) && path.join(releases, name) !== archive) {
+        rmSync(path.join(releases, name), { force: true });
+        console.log(`Altes Paket entfernt: releases/${name}`);
+    }
+}
+
 const size = (statSync(archive).size / 1024).toFixed(1);
 console.log(`Paket erstellt: ${path.relative(root, archive)} (${size} KiB)`);
 console.log('Hochladen unter: ChurchTools → Administration → Erweiterungen → Erweiterung hochladen');

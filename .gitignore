@@ -19,7 +19,12 @@ extension/.env
 rsrc_windows_*.syso
 extension/node_modules/
 extension/dist/
+# Local extension package (npm run deploy); releases get it from the
+# release workflow on GitHub.
 extension/releases/
+
+# releaseBuild configuration (local, may hold deployment data)
+update*.config
 
 # IDE / AI instructions, review and audit reports
 .cursor/

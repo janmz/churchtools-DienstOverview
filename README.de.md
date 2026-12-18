@@ -222,8 +222,14 @@ verschieben; ein Doppelklick setzt ihn zurück.
    („Verfügbare Personen werden gesucht …“) die Personen, die ChurchTools für
    diesen Dienst vorschlägt (Mitglieder der zugehörigen Gruppen).
    - Wer abwesend gemeldet oder schon für diesen Dienst eingeteilt ist, fehlt.
-   - Wer am selben Tag einen anderen Dienst hat, ist **grau**, mit der
-     Dienstgruppe in Klammern, z. B. „Person B (Ton)“.
+   - Wer am selben Tag einen anderen Dienst am selben Standort hat, ist
+     **grau**, mit der Dienstgruppe in Klammern, z. B. „Person B (Kaffee)“.
+   - Nicht angeboten wird, wer am selben Tag einen Dienst an einem
+     **anderen Standort** hat (niemand kann an zwei Orten zugleich sein),
+     oder wer in diesem Termin schon einen Dienst der **gewählten Kategorie**
+     hat (z. B. nicht Ton und Licht in einem Gottesdienst). Wer Kaffee macht,
+     kann dagegen am selben Ort auch predigen. Die ausgeblendeten Personen
+     stehen mit Grund unter der Liste.
    - Wer für diesen Dienst schon einmal abgesagt hat, steht wie in
      ChurchTools in Klammern, z. B. „(Person F)“.
    - Hat ein Termin mehrere passende Dienste, wechseln Sie per Klick auf den
@@ -477,7 +483,9 @@ Für ein **Update** einfach die neuere ZIP-Datei auf dieselbe Weise hochladen.
 Die Erweiterung lässt sich auch selbst bauen (z. B. nach eigenen Änderungen):
 Schritte 1–3 aus [3.3](#33-erweiterung-lokal-starten) ausführen, dann im
 Ordner `extension` `npm run deploy` eingeben. Die ZIP-Datei liegt danach in
-`extension/releases/`.
+`extension/releases/` (ältere Pakete dort werden entfernt). Fertige Pakete
+hängen an jedem [Release](https://github.com/janmz/churchtools-DienstOverview/releases).
+Beispieldaten (`VITE_MOCK=1`) gibt es nur bei `npm run dev`, nie im Paket.
 
 ### 3.5 Kommandozeilenprogramm selbst bauen (optional)
 

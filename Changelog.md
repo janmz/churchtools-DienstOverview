@@ -3,6 +3,40 @@
 Alle Änderungen an DienstOverview (Erweiterung und Kommandozeile). Die Version
 steht in `version.go` und gilt für beide Teile.
 
+## [1.0.4.29] - 2026-12-18 17:48:47
+
+- Features: Mehr Tooltips und ausschluss von Personen, die nicht verfügbar sein können
+
+### Geändert
+
+- Einteilen: Nicht mehr angeboten wird, wer am selben Tag einen Dienst
+  (angefragt oder zugesagt) an einem anderen Standort hat oder in diesem
+  Termin schon einen anderen Dienst der gewählten Kategorie (z. B. Ton und
+  Licht). Andere Dienste am selben Standort bleiben erlaubt (grau, „Macht
+  schon …“); abgesagte Termine zählen nicht. Die ausgeblendeten Personen
+  stehen mit Grund als Hinweis unter der Liste (`removeUnavailable`,
+  `hiddenNote` in `extension/src/assign.ts`).
+- Tooltips an allen Bedienelementen (Auswahlfelder, Haken, Knöpfe, Links,
+  Plätze, Personen, Trennlinie, Dialog), zentral in `TIPS`
+  (`extension/src/view.ts`): gleiche Funktion, gleicher Text. Alles, was
+  einen Termin unten zum Planen öffnet (Termin, Uhrzeit, Position,
+  „Planen“, Monats- und Jahresplan-Eintrag), zeigt „Termin unten zum Planen
+  öffnen“; ein Platz eines anderen Dienstes zeigt denselben Text wie der
+  Dienstname („Dienst auswählen …“). Ein Test prüft, dass jedes Element
+  einen Tooltip hat und alle Termin-Elemente denselben.
+- Tooltips: Wo nötig, steht der Zustand als zweite Zeile unter dem
+  Funktionstext (Positionen: „Offene Position“ bzw. „Name: angefragt, noch
+  nicht zugesagt“/„zugesagt“; Standortkürzel: voller Name; angefragte Namen
+  im Jahresplan).
+- Release: `update.config.example` (Vorlage für die lokale, nicht
+  eingecheckte `update.config`) lässt releaseBuild nach der
+  Versionserhöhung `npm run deploy` ausführen, damit lokal immer das Paket
+  der aktuellen Version in `extension/releases/` liegt (nicht im Git; das
+  Paket für Nutzer baut der Release-Workflow beim Push des Tags).
+  `scripts/package.js` entfernt dort ältere Pakete.
+- Beispieldaten (`VITE_MOCK=1`) nur noch bei `npm run dev`: Ein
+  Release-Build enthält sie nie, auch wenn `extension/.env` sie einschaltet.
+
 ## [1.0.3.28] - 2026-12-08 20:47:26
 
 - Fix: Vulnuarable includes and installation process
